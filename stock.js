@@ -45,6 +45,8 @@ export function createStock(ctx){
  async function refresh(){await loadPending();render();}
 
  // ---------- cloud ----------
+ const busy=b=>{b.dataset.label=b.textContent;b.disabled=true;b.classList.add("is-busy");b.textContent="Saving…";};
+ const idle=b=>{b.disabled=false;b.classList.remove("is-busy");b.textContent=b.dataset.label||b.textContent;};
  async function start(userId,db){
   uid=userId;dbRef=db;cloud=new Map();pending=[];ledger=new Map();
   try{for(const row of await dbRef.getAll("stock"))cloud.set(row.id,row);}catch(e){}
@@ -76,6 +78,19 @@ export function createStock(ctx){
  }
  async function syncConfig(job,ownerUid){
   await ctx.setDoc(ctx.doc(ctx.db,"users",ownerUid,"stock",job.targetId),{cfg:job.data,updatedAt:Date.now()},{merge:true});
+ }
+
+ // Backup restore: cfg is re-saved, balances are brought to the backed-up values through normal "count" moves (keeps the ledger consistent).
+ async function restoreFromBackup(rows){
+  for(const r of rows){
+   if(!medById(r.id)||!r.cfg||!Array.isArray(r.cfg.lines))continue;
+   const {on,updatedAt,...cfg}=r.cfg;await saveConfig(r.id,cfg);
+   for(const l of r.cfg.lines){
+    const t=r.lines?.[l.id]||{},cur=balance(r.id,l.id),dc=r3((Number(t.c)||0)-cur.c),dg=r3((Number(t.g)||0)-cur.g);
+    if(dc||dg)await addMove({type:"count",medicineId:r.id,lineId:l.id,dc,dg,name:medById(r.id)?.name||"",note:"Restored from backup"});
+   }
+  }
+  render();flushSoon();
  }
 
  // ---------- writing ----------
@@ -205,12 +220,12 @@ export function createStock(ctx){
   node.onsubmit=async e=>{
    e.preventDefault();const l=line0(),qty=inputs.base(l.per);
    if(!(qty>0)){notify("Enter a quantity.","warning");inputs.boxes.focus();return;}
-   save.disabled=true;
+   busy(save);
    try{
     if(mode==="receive")await addMove({type:"receive",medicineId:medId,lineId:l.id,dg:qty,name:m.name,note:ni.value.trim()});
     else await addMove({type:"transfer",medicineId:medId,lineId:l.id,dg:-qty,dc:qty,name:m.name,note:ni.value.trim()});
     closeAppModal();render();flushSoon();notify((mode==="receive"?"Received: ":"Moved to counter: ")+fmt(qty,l)+" · "+m.name,"success",3200);
-   }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");save.disabled=false;}
+   }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");idle(save);}
   };
   openAppModal(node,m.name,mode==="receive"?"Receive stock into godown":"Move stock from godown to counter");
   setTimeout(()=>inputs.boxes.focus(),80);
@@ -231,10 +246,10 @@ export function createStock(ctx){
   const note=el("label","stk-field","<span>Reason (optional)</span>"),ni=document.createElement("input");ni.name="stockReason";ni.setAttribute("aria-label","Reason");ni.placeholder="e.g. damaged, expired, recount";note.append(ni);node.append(note);
   const act=el("div","stk-buttons");const cancel=el("button","secondary","Cancel");cancel.type="button";cancel.onclick=()=>sheet(medId);const save=el("button","primary","Save count");save.type="submit";act.append(cancel,save);node.append(act);
   node.onsubmit=async e=>{
-   e.preventDefault();save.disabled=true;let changed=0;
+   e.preventDefault();busy(save);let changed=0;
    try{for(const f of fields){const nc=f.cc.base(f.l.per),ng=f.gg.base(f.l.per);const dc=r3(nc-f.b.c),dg=r3(ng-f.b.g);if(dc||dg){await addMove({type:"count",medicineId:medId,lineId:f.l.id,dc,dg,name:m.name,note:ni.value.trim()});changed++;}}
     closeAppModal();render();flushSoon();notify(changed?"Count saved · "+m.name:"No difference — nothing changed.","success",3200);
-   }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");save.disabled=false;}
+   }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");idle(save);}
   };
   openAppModal(node,m.name,"Correct count");
  }
@@ -269,12 +284,12 @@ export function createStock(ctx){
   node.onsubmit=async e=>{
    e.preventDefault();
    const clean=lines.map(l=>({id:l.id,label:String(l.label||"Box").trim()||"Box",per:Math.max(1,Number(l.per)||1)}));
-   save.disabled=true;
+   busy(save);
    try{
     await saveConfig(medId,{lines:clean,saleLine:clean.some(l=>l.id===sale)?sale:clean[0].id,unit:clean[0].label,low:Math.max(0,Number(li.value)||0)});
     if(opening){const l=clean.find(x=>x.id===sale)||clean[0];const dc=r3((Number(opening.ai.value)||0)*l.per),dg=r3((Number(opening.bi.value)||0)*l.per);if(dc||dg)await addMove({type:"setup",medicineId:medId,lineId:l.id,dc,dg,name:m.name});}
     closeAppModal();render();flushSoon();notify("Stock setup saved · "+m.name,"success",3200);
-   }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");save.disabled=false;}
+   }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");idle(save);}
   };
   openAppModal(node,m.name,c?"Stock setup":"Start tracking stock");
  }
@@ -345,12 +360,12 @@ export function createStock(ctx){
   });
   const act=el("div","stk-buttons");const cancel=el("button","secondary","Cancel");cancel.type="button";cancel.onclick=()=>closeAppModal();const save=el("button","primary","Save opening stock");save.type="submit";act.append(cancel,save);node.append(act);
   node.onsubmit=async e=>{
-   e.preventDefault();save.disabled=true;let n=0;
+   e.preventDefault();busy(save);let n=0;
    try{for(const r of rows){const cv=Number(r.c.value)||0,gv=Number(r.gd.value)||0;if(!cv&&!gv)continue;const per=Math.max(1,Number(r.per.value)||1);
      await saveConfig(r.m.id,{lines:[{id:"main",label:r.g.unit,per}],saleLine:"main",unit:r.g.unit,low:0});
      await addMove({type:"setup",medicineId:r.m.id,lineId:"main",dc:r3(cv*per),dg:r3(gv*per),name:r.m.name});n++;}
     closeAppModal();render();flushSoon();notify(n?n+" medicines set up.":"Nothing entered.","success",3600);
-   }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");save.disabled=false;}
+   }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");idle(save);}
   };
   openAppModal(node,"Opening stock","Starting quantities for your medicines");
  }
@@ -363,5 +378,5 @@ export function createStock(ctx){
   $("stockOrderBtn")?.addEventListener("click",reorderSheet);
  }
  bind();
- return {start,stop,render,refresh,syncMove,syncConfig,billEffect,refundEffect,applyBillChange,cfgOf};
+ return {start,stop,render,refresh,syncMove,syncConfig,restoreFromBackup,billEffect,refundEffect,applyBillChange,cfgOf};
 }

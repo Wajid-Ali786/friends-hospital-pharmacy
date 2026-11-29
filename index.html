@@ -210,18 +210,18 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 /* ===== v110: Stock ===== */
 .stk-panel{display:grid;gap:12px}
 .stk-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.stk-tile{display:grid;gap:2px;padding:10px 6px;border:1px solid #dfeae3;border-radius:14px;background:#fff;text-align:center;cursor:pointer;min-height:58px}
+.stk-tile{display:grid;align-content:center;gap:2px;padding:8px 6px;border:1px solid #dfeae3;border-radius:14px;background:#fff;text-align:center;cursor:pointer;min-height:58px}
 .stk-tile strong{font-size:20px;color:#17302a}.stk-tile small{font-size:11px;font-weight:700;color:#6b7e72;text-transform:uppercase;letter-spacing:.04em}
 .stk-tile.active{border-color:#238653;background:#eef8f2}
-.stk-tools .search{width:100%;min-height:46px;font-size:16px}
+.stk-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.stk-tools .search{flex:1 1 240px;min-width:0;width:auto;min-height:42px;font-size:15px}
 .stk-filters{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.stk-filters::-webkit-scrollbar{display:none}
 .stk-chip{flex:none;min-height:36px;padding:0 14px;border:1px solid #d9e6de;border-radius:999px;background:#fff;color:#35503f;font-weight:700;font-size:13px}
 .stk-chip.active{background:#1f6b50;border-color:#1f6b50;color:#fff}
-.stk-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stk-bar button{min-height:44px;font-weight:700}
-.stk-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
-.stk-card{display:grid;gap:10px;width:100%;text-align:left;padding:14px;border:1px solid #e1ebe4;border-left:5px solid #cfe0d5;border-radius:16px;background:#fff;cursor:pointer;color:inherit}
+.stk-bar{display:flex;gap:8px;flex:0 0 auto}.stk-bar button{min-height:42px;padding:0 14px;font-weight:700;font-size:13.5px;white-space:nowrap}
+.stk-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));align-items:stretch}
+.stk-card{display:grid;align-content:center;gap:8px;width:100%;min-height:76px;box-sizing:border-box;text-align:left;padding:14px;border:1px solid #e1ebe4;border-left:5px solid #cfe0d5;border-radius:16px;background:#fff;cursor:pointer;color:inherit}
 .stk-card.ok{border-left-color:#2e9b63}.stk-card.low{border-left-color:#e0a21b}.stk-card.out{border-left-color:#d64541}.stk-card.refill{border-left-color:#e07a2b}
-.stk-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.stk-head b{font-size:15px;overflow-wrap:anywhere}
+.stk-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.stk-head b{font-size:15px;line-height:1.3;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .stk-badge{flex:none;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:800;background:#eef2ef;color:#5d7165}
 .stk-badge.ok{background:#e3f4ea;color:#1f7a49}.stk-badge.low{background:#fff3d6;color:#9a6b00}.stk-badge.out{background:#fde4e3;color:#b3261e}.stk-badge.refill{background:#ffe9d6;color:#a8530f}
 .stk-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stk-cols small{display:block;font-size:11px;font-weight:700;color:#7a8a80;text-transform:uppercase}.stk-cols strong{font-size:14px;color:#17302a;overflow-wrap:anywhere}
@@ -252,9 +252,13 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 .stk-open-row{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #edf2ee}
 .stk-open-name b{display:block;font-size:14px;overflow-wrap:anywhere}.stk-open-name small{display:flex;align-items:center;gap:6px;font-size:12px;color:#74877b}.stk-open-name small input{width:64px!important;min-height:34px!important;padding:0 8px!important;font-size:14px!important}
 .stk-open-row>input{min-height:44px}
-@media(max-width:520px){.stk-line-row{grid-template-columns:1fr 1fr auto}.stk-open-row{grid-template-columns:1fr 1fr}.stk-open-name{grid-column:1/-1}.stk-action{flex-direction:column;align-items:flex-start;gap:6px;min-height:92px}}
+@media(max-width:520px){.stk-bar{width:100%}.stk-bar button{flex:1;padding:0 6px}.stk-line-row{grid-template-columns:1fr 1fr auto}.stk-open-row{grid-template-columns:1fr 1fr}.stk-open-name{grid-column:1/-1}.stk-action{flex-direction:column;align-items:flex-start;gap:6px;min-height:92px}}
 @media(max-width:760px){.sidebar .nav .nav-label{font-size:11px}}
 
+.is-busy::before{content:"";display:inline-block;width:13px;height:13px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:btnspin .7s linear infinite}
+@keyframes btnspin{to{transform:rotate(360deg)}}
+.is-busy{cursor:progress;opacity:.85}
+@media(prefers-reduced-motion:reduce){.is-busy::before{animation-duration:2s}}
 /* ===== v112: settings, desktop sizes, switch, refund compact ===== */
 #settingsPage .account-card{margin-top:14px;padding:12px 14px;border:1px solid #e3ece6;border-radius:14px;background:#f8fbf9;display:flex;align-items:center;justify-content:space-between;gap:12px}
 #settingsPage .account-info{display:flex;align-items:center;gap:10px;min-width:0}
@@ -468,9 +472,9 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 <section id="historyPage" class="page hidden"><div class="panel"><div class="history-toolbar"><div class="history-tools"><input id="historySearch" aria-label="Search bills by receipt number or patient" class="search" placeholder="Receipt or patient…"><button id="statementBtn" class="primary statement-open" type="button">Statement</button></div></div><div id="billingHistoryList"><p class="muted">Loading billing history…</p></div></div><div id="receiptDetail" class="panel receipt-detail hidden"></div><div id="statementModal" class="statement-modal hidden" role="dialog" aria-modal="true" aria-labelledby="statementTitle"><div class="statement-dialog"><div class="statement-modal-head"><div><span class="eyebrow">PHARMACY RECORDS</span><h3 id="statementTitle">Billing Statement</h3><p class="muted small-text">Select a period to prepare your statement.</p></div><button id="statementClose" class="statement-close" type="button" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div><div class="statement-controls"><label>Statement period<select id="statementPeriod"><option value="week">This Week</option><option value="month" selected>This Month</option><option value="lastMonth">Last Month</option><option value="today">Today</option><option value="custom">Custom Date Range</option></select></label><div id="statementCustomDates" class="statement-date-fields hidden"><label>From<input id="statementFrom" type="date"></label><label>To<input id="statementTo" type="date"></label></div><div class="statement-actions"><button id="statementGenerate" class="primary" type="button">Generate Statement</button><button id="statementPrint" class="secondary" type="button">Print / Save PDF</button></div></div><div id="statementPreview" class="statement-preview"><p class="muted">Choose a period and select Generate statement.</p></div><div id="statementPrintArea" class="statement-print-area"></div></div></div></section>
       <section id="stockPage" class="page hidden"><div class="panel stk-panel">
  <div id="stockSummary" class="stk-summary"></div>
- <div class="stk-tools"><input id="stockSearch" type="search" name="stockSearch" class="search" placeholder="Search medicine…" aria-label="Search stock" autocomplete="off"></div>
+ <div class="stk-tools"><input id="stockSearch" type="search" name="stockSearch" class="search" placeholder="Search medicine…" aria-label="Search stock" autocomplete="off"><div class="stk-bar"><button id="stockTodayBtn" type="button" class="secondary">Today</button><button id="stockOrderBtn" type="button" class="secondary">To order</button><button id="stockOpeningBtn" type="button" class="secondary">Opening stock</button></div></div>
  <div id="stockFilters" class="stk-filters"><button type="button" class="stk-chip active" data-f="all">All</button><button type="button" class="stk-chip" data-f="tracked">Tracked</button><button type="button" class="stk-chip" data-f="none">Not set</button><button type="button" class="stk-chip" data-f="low">Low</button><button type="button" class="stk-chip" data-f="out">Out</button><button type="button" class="stk-chip" data-f="refill">Refill</button></div>
- <div class="stk-bar"><button id="stockTodayBtn" type="button" class="secondary">Today</button><button id="stockOrderBtn" type="button" class="secondary">To order</button><button id="stockOpeningBtn" type="button" class="secondary">Opening stock</button></div>
+ 
  <div id="stockList" class="stk-list"></div>
 </div></section>
 <section id="settingsPage" class="page hidden"><div class="panel settings-panel"><h3>Settings & data</h3><div id="installAppWrap" class="install-wrap hidden"><button id="installAppBtn" class="primary" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg> Install App</button><p class="muted small-text">Install Pharmacy on this device for quick access.</p></div><div class="setting-toggle-row"><div><b>Medicine Edit Mode</b><small>One password for all devices. Asked each time you turn it on.</small></div><label class="switch-control"><input id="medicineEditMode" type="checkbox" checked><span class="switch-slider"></span></label></div><hr><div class="data-actions"><button id="exportData" class="secondary">Export medicines</button><label class="secondary upload-btn">Import backup<input id="importData" type="file" accept="application/json"></label></div><p class="muted small-text">Data is saved on this device and synced when online. Export now and then as a backup.</p>
