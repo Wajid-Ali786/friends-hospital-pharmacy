@@ -125,6 +125,7 @@ async function renderPendingPanel(){
   // While a sync run is active use its in-memory list (reading the queue again would re-load every image).
   const jobs=syncRun.active&&syncRun.list.length?syncRun.list.filter(j=>!syncRun.doneIds.has(j.id)):(await listPendingMeta(localDB)).sort((a,b)=>a.queuedAt-b.queuedAt);
   const left=jobs.length;
+  {const panel=$("pendingSyncPanel");if(panel)panel.hidden=left===0&&!syncLastDone&&!syncRun.active;}
   if(left===0){if(syncBatchTotal>0&&syncWasPending){syncLastDone=syncBatchTotal;notify("All "+syncBatchTotal+" record"+(syncBatchTotal===1?"":"s")+" synced to Firebase ✔","success",5000);clearTimeout(syncLastDoneTimer);syncLastDoneTimer=setTimeout(()=>{syncLastDone=0;updatePendingPanel();},15000);}syncBatchTotal=0;syncDurations.length=0;syncWasPending=false;}
   else{syncBatchTotal=Math.max(syncBatchTotal,left);syncWasPending=true;syncLastDone=0;clearTimeout(syncLastDoneTimer);}
   const done=Math.max(0,syncBatchTotal-left),errors=jobs.filter(j=>j.lastError&&!(syncRun.active&&syncRun.id===j.id)).length;
@@ -561,7 +562,12 @@ function applyMedicineRounding(extra){
    selected=chosen;selectedNeed=sum;
   }
  }
- if(!selected)return null;
+ if(!selected){
+  // No clean per-line combination: put the whole extra on the biggest eligible medicine so the bill total still rounds cleanly.
+  const fallback=bill.map(item=>({...item,adjustment:0}));
+  fallback[eligible[0].index].adjustment=Number((extraCents/100).toFixed(2));
+  return fallback;
+ }
  const extraSteps=(extraCents-selectedNeed)/500;
  const adjusted=bill.map(item=>({...item,adjustment:0}));
  selected.forEach((entry,index)=>{
@@ -1378,7 +1384,7 @@ $("packingReplaceTab").onclick=()=>{$("medicineImageMode").value="replace";showN
 $("packingNewTab").onclick=()=>{$("medicineImageMode").value="new";showNewPackingFields();};
 $("changeMedicineImage").onclick=()=>{if(!medicineModeEnabled)return;$("medicineImage").click();};
 $("medicineImage").onchange=()=>{const file=$("medicineImage").files?.[0];if(!file){const existing=medicines.find(m=>m.id===$("medicineId").value);$("medicineForm").classList.remove("image-chosen");if(existing?.image)showMedicineImagePreview(existing.image);else resetMedicineImagePreview();return;}if(!file.type.startsWith("image/")){alert("Please select a valid image.");$("medicineImage").value="";return;}if(file.size>8*1024*1024){alert("Image must be 8 MB or smaller.");$("medicineImage").value="";return;}const reader=new FileReader();reader.onload=()=>{medicineImageRotation=0;medicineImageCrop=false;showMedicineImagePreview(reader.result);$("medicineForm").classList.add("image-chosen");openMedicineImageEditor();};reader.readAsDataURL(file);};
-$("saveName").onclick=async()=>{if(!currentUser)return;try{await updateProfile(currentUser,{displayName:$("displayName").value.trim()});$("userLabel").textContent=$("displayName").value.trim()||currentUser.email;notify("Display name updated","success");}catch(err){notify("Could not update display name: "+err.message,"error",5200);}};
+if($("saveName"))$("saveName").onclick=async()=>{if(!currentUser)return;try{await updateProfile(currentUser,{displayName:$("displayName").value.trim()});$("userLabel").textContent=$("displayName").value.trim()||currentUser.email;notify("Display name updated","success");}catch(err){notify("Could not update display name: "+err.message,"error",5200);}};
 function backupImageCount(items){const images=new Set();for(const m of asArray(items)){if(typeof m?.image==="string"&&m.image)images.add(m.image);for(const p of asArray(m?.packagings))if(typeof p?.image==="string"&&p.image)images.add(p.image);}return images.size;}
 async function portableBackupImage(value){
  if(typeof value!=="string"||!value||value.startsWith("data:")||!value.includes("firebasestorage.googleapis.com"))return value||"";

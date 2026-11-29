@@ -259,6 +259,54 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 .stk-open-row>input{min-height:44px}
 @media(max-width:520px){.stk-line-row{grid-template-columns:1fr 1fr auto}.stk-open-row{grid-template-columns:1fr 1fr}.stk-open-name{grid-column:1/-1}.stk-action{flex-direction:column;align-items:flex-start;gap:6px;min-height:92px}}
 @media(max-width:760px){.sidebar .nav .nav-label{font-size:11px}}
+
+/* ===== v112: settings, desktop sizes, switch, refund compact ===== */
+#settingsPage .account-card{margin-top:14px;padding:12px 14px;border:1px solid #e3ece6;border-radius:14px;background:#f8fbf9;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#settingsPage .account-info{display:flex;align-items:center;gap:10px;min-width:0}
+#settingsPage .account-info b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#settingsPage .account-info small{font-size:11px;color:#7a8a80}
+#settingsPage .account-wash-section{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 14px}
+#settingsPage .account-wash-section h4{margin:0;font-size:15px}
+#settingsPage .account-wash-section p{margin:2px 0 0}
+#settingsPage .account-wash-section button{width:auto;min-height:40px;padding:0 16px;font-size:14px}
+#settingsPage .logout-btn{min-height:40px;padding:0 16px;font-size:14px;width:auto}
+#settingsPage .pending-sync-panel[hidden]{display:none!important}
+#recoveryAdminLink{margin:0 0 12px!important;padding:8px 12px!important;font-size:13px}
+#settingsPage hr{display:none}
+/* rounding switch must keep its own colours on focus/click */
+#appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed,#appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:focus,#appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:active{background:#cfdad3!important;border-color:transparent!important;box-shadow:none!important}
+#appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:checked,#appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:checked:focus{background:#238653!important}
+/* refund dropdown highlight */
+#refundPage .refund-search-option:hover,#refundPage .refund-search-option.keyboard-active{background:#cdeedb!important;box-shadow:inset 4px 0 0 #238653}
+#refundPage .refund-search-option:hover span,#refundPage .refund-search-option.keyboard-active span{color:#0f3d26}
+/* refund compact */
+#refundPage .refund-patient-fields{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:10px;margin-bottom:10px}
+#refundPage .refund-patient-fields label{font-size:11px;gap:3px}
+#refundPage .refund-patient-fields input{min-height:38px!important;height:38px;font-size:14px!important;padding:0 12px}
+#refundPage .refund-search{min-height:40px!important;font-size:14px!important}
+#refundPage .refund-section{padding:12px!important}
+#refundPage .refund-section-heading h4{font-size:14px}
+#refundPage .refund-lines{gap:8px;margin-top:8px}
+#refundPage .refund-field input{height:36px!important;font-size:14px!important}
+@media(min-width:761px){
+ #appModalDialog:has(#medicineForm){width:min(520px,100%);border-radius:18px;max-height:min(92vh,720px)}
+ #appModalDialog:has(#medicineForm) .app-modal-head{padding:12px 16px 10px}
+ #appModalDialog:has(#medicineForm) .app-modal-head h3{font-size:17px}
+ #appModalDialog:has(#medicineForm) .app-modal-head p{font-size:12px}
+ #appModalDialog:has(#medicineForm) .app-modal-body{padding:12px 16px 0}
+ #appModalDialog #medicineForm{gap:10px!important}
+ #appModalDialog #medicineForm>label{font-size:11px;gap:4px}
+ #appModalDialog #medicineForm input:not([type=checkbox]):not([type=file]),#appModalDialog #medicineForm select{min-height:38px!important;height:38px;font-size:14px!important;padding:0 12px}
+ #appModalDialog #medicineForm .medicine-image-picker{padding:10px;gap:10px}
+ #appModalDialog #medicineForm .medicine-image-preview{width:56px;height:56px}
+ #appModalDialog #medicineForm .image-picker-button{min-height:40px;font-size:14px}
+ #appModalDialog #medicineForm .packing-mode-section{padding:12px}
+ #appModalDialog #medicineForm .packing-mode-tab{min-height:44px}
+ #appModalDialog #medicineForm .rounding-eligibility{padding:10px 12px}
+ #appModalDialog #medicineForm .rounding-eligibility span{font-size:13px}
+ #appModalDialog #medicineForm .form-actions{margin:0 -16px;padding:10px 16px 12px;gap:8px}
+ #appModalDialog #medicineForm .form-actions button{min-height:40px;font-size:14px;border-radius:10px}
+}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
@@ -328,8 +376,8 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
  <div class="stk-bar"><button id="stockTodayBtn" type="button" class="secondary">Today</button><button id="stockOrderBtn" type="button" class="secondary">To order</button><button id="stockOpeningBtn" type="button" class="secondary">Opening stock</button></div>
  <div id="stockList" class="stk-list"></div>
 </div></section>
-<section id="settingsPage" class="page hidden"><div class="panel settings-panel"><h3>Settings & data</h3><div id="installAppWrap" class="install-wrap hidden"><button id="installAppBtn" class="primary" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg> Install App</button><p class="muted small-text">Install Pharmacy on this device for quick access.</p></div><div class="account-card"><div class="account-info"><span class="account-avatar" aria-hidden="true">👤</span><div><small>Signed in as</small><b id="settingsEmail"></b></div></div><button id="logoutBtn" class="logout-btn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg> Logout</button></div><div class="setting-toggle-row"><div><b>Medicine Edit Mode</b><small>Set one password (it works on all your devices). Password verification is required each time you enable medicine changes.</small></div><label class="switch-control"><input id="medicineEditMode" type="checkbox" checked><span class="switch-slider"></span></label></div><label>Display name<input id="displayName" placeholder="Your name"></label><button id="saveName" class="secondary">Save display name</button><hr><div class="data-actions"><button id="exportData" class="secondary">Export medicines</button><label class="secondary upload-btn">Import backup<input id="importData" type="file" accept="application/json"></label></div><p class="muted small-text">Data is saved locally and synced to Firebase when online. Keep regular exports as an extra backup.</p>
-<div id="importStatus" class="message" role="status" aria-live="polite"></div><section id="pendingSyncPanel" class="pending-sync-panel"><div class="pending-sync-heading"><div><strong>Pending Sync</strong><span id="pendingSyncCount" class="pending-sync-count">0</span></div><button id="retryPendingSync" type="button" class="secondary">Retry Sync</button></div><div id="pendingSyncList" class="pending-sync-list"><p class="muted small-text">Checking pending records…</p></div></section><div class="account-wash-section"><h4>Delete medicines</h4><p class="muted small-text">Delete all medicines or only the ones you pick. Bill history is not touched. Medicine Edit Mode must be ON.</p><button id="deleteMedicinesBtn" class="danger-button" type="button">Delete medicines…</button></div></div></section>
+<section id="settingsPage" class="page hidden"><div class="panel settings-panel"><h3>Settings & data</h3><div id="installAppWrap" class="install-wrap hidden"><button id="installAppBtn" class="primary" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg> Install App</button><p class="muted small-text">Install Pharmacy on this device for quick access.</p></div><div class="setting-toggle-row"><div><b>Medicine Edit Mode</b><small>One password for all devices. Asked each time you turn it on.</small></div><label class="switch-control"><input id="medicineEditMode" type="checkbox" checked><span class="switch-slider"></span></label></div><hr><div class="data-actions"><button id="exportData" class="secondary">Export medicines</button><label class="secondary upload-btn">Import backup<input id="importData" type="file" accept="application/json"></label></div><p class="muted small-text">Data is saved on this device and synced when online. Export now and then as a backup.</p>
+<div id="importStatus" class="message" role="status" aria-live="polite"></div><section id="pendingSyncPanel" class="pending-sync-panel"><div class="pending-sync-heading"><div><strong>Pending Sync</strong><span id="pendingSyncCount" class="pending-sync-count">0</span></div><button id="retryPendingSync" type="button" class="secondary">Retry Sync</button></div><div id="pendingSyncList" class="pending-sync-list"><p class="muted small-text">Checking pending records…</p></div></section><div class="account-wash-section"><div><h4>Delete medicines</h4><p class="muted small-text">Bills are not touched.</p></div><button id="deleteMedicinesBtn" class="danger-button" type="button">Delete…</button></div><div class="account-card"><div class="account-info"><span class="account-avatar" aria-hidden="true">👤</span><div><small>Signed in</small><b id="settingsEmail"></b></div></div><button id="logoutBtn" class="logout-btn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg> Logout</button></div></div></section>
     </main>
     <div id="appModal" class="app-modal hidden" role="dialog" aria-modal="true" aria-labelledby="appModalTitle"><div id="appModalDialog" class="app-modal-dialog"><div class="app-modal-head"><div><span class="eyebrow">FRIENDS HOSPITAL PHARMACY</span><h3 id="appModalTitle">Details</h3><p id="appModalSubtitle" class="muted small-text"></p></div><button id="appModalClose" class="statement-close" type="button" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div><div id="appModalBody" class="app-modal-body"></div></div></div>
 
