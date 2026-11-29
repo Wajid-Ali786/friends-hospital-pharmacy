@@ -359,6 +359,51 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
  #refundPage .refund-layout>*,#refundPage .refund-side-column>*{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box;margin-left:0!important;margin-right:0!important}
  #refundPage .refund-patient-fields{grid-template-columns:minmax(0,1fr) 110px}
 }
+
+/* ===== v115 ===== */
+#refundPage .refund-search-row{display:flex;gap:8px;align-items:stretch}
+#refundPage .refund-search-row .refund-search-box{flex:1;min-width:0}
+#refundPage .refund-custom-btn{flex:none;min-height:40px;padding:0 12px;font-size:13px;border-radius:12px;white-space:nowrap}
+#refundPage .refund-patient-fields{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)!important}
+@keyframes attn{0%,100%{box-shadow:0 0 0 0 rgba(217,83,53,0)}30%{box-shadow:0 0 0 4px rgba(217,83,53,.35)}}
+#refundPage input.field-attention{border-color:#d95335!important;background:#fff6f3!important;animation:attn .7s 3}
+@media(max-width:720px){#refundPage .refund-patient-fields{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)!important}}
+
+@media(min-width:761px){
+ #appModalDialog:has(#medicineForm){width:min(460px,100%)!important;max-height:min(94vh,640px)!important}
+ #appModalDialog:has(#medicineForm) .app-modal-head{padding:9px 12px 8px 16px!important;align-items:center}
+ #appModalDialog:has(#medicineForm) .app-modal-head h3{font-size:15px!important}
+ #appModalDialog:has(#medicineForm) .app-modal-head .statement-close{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;padding:0!important;border-radius:8px!important}
+ #appModalDialog:has(#medicineForm) .app-modal-head .statement-close .ui-icon{width:14px!important;height:14px!important}
+ #appModalDialog:has(#medicineForm) .app-modal-body{padding:10px 16px 0!important}
+ #appModalDialog #medicineForm{gap:8px!important}
+ #appModalDialog #medicineForm>label{font-size:10.5px!important;gap:3px!important}
+ #appModalDialog #medicineForm input:not([type=checkbox]):not([type=file]),#appModalDialog #medicineForm select{min-height:34px!important;height:34px!important;font-size:13px!important;padding:0 10px!important;border-radius:9px!important}
+ #appModalDialog #medicineForm .medicine-image-picker{padding:6px 8px!important;gap:8px!important;border-width:1.5px!important;border-radius:11px!important}
+ #appModalDialog #medicineForm .image-picker-button{min-height:32px!important;font-size:12.5px!important;border-radius:8px!important;gap:6px!important}
+ #appModalDialog #medicineForm .image-picker-button .ui-icon{width:15px!important;height:15px!important}
+ #appModalDialog #medicineForm .medicine-image-preview{width:40px!important;height:40px!important}
+ #appModalDialog #medicineForm .rounding-eligibility{padding:7px 10px!important;border-radius:10px!important}
+ #appModalDialog #medicineForm .rounding-eligibility span{font-size:12.5px!important}
+ #appModalDialog #medicineForm .rounding-eligibility small{font-size:11px!important}
+ #appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed{width:38px!important;height:22px!important}
+ #appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed::before{top:2px!important;left:2px!important;width:18px!important;height:18px!important}
+ #appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:checked::before{transform:translateX(16px)!important}
+ #appModalDialog #medicineForm .form-actions{padding:8px 16px 10px!important;margin:4px -16px 0!important;gap:8px!important}
+ #appModalDialog #medicineForm .form-actions button{min-height:34px!important;height:34px;font-size:13px!important;border-radius:9px!important;padding:0 14px}
+}
+@media(max-width:760px){
+ #appModalDialog:has(#medicineForm) .app-modal-head{padding:12px 12px 10px 16px!important}
+ #appModalDialog:has(#medicineForm) .app-modal-head h3{font-size:17px!important}
+ #appModalDialog #medicineForm .image-picker-button{min-height:44px!important}
+ #appModalDialog #medicineForm .form-actions button{min-height:44px!important}
+}
+
+@media(min-width:761px){
+ #appModalDialog #medicineForm>*,#appModalDialog #medicineForm label,#appModalDialog #medicineForm input,#appModalDialog #medicineForm select{margin-top:0!important;margin-bottom:0!important}
+ #appModalDialog #medicineForm .medicine-image-picker{min-height:0!important;height:auto!important;align-items:center}
+ #appModalDialog #medicineForm .medicine-image-picker>*{margin:0!important}
+}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
@@ -410,8 +455,8 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 <div id="refundWorkspace" class="refund-workspace">
 <div class="refund-layout">
 <div class="refund-main-column">
-<section class="refund-section"><div class="refund-section-heading"><div><h4>Returned medicines</h4></div><span class="refund-section-total" id="refundReturnTotal">Rs. 0</span></div><div class="refund-search-box"><input id="refundReturnSearch" aria-label="Search returned medicine" class="search refund-search" placeholder="Search returned medicine…" autocomplete="off"><div id="refundReturnResults" class="refund-search-results" role="listbox"></div></div><div id="refundReturnLines" class="refund-lines"><p class="refund-empty">No returned medicines added.</p></div></section>
-<section class="refund-section refund-new-section"><div class="refund-section-heading"><div><h4>New medicines <span class="optional-label">Optional</span></h4></div><span class="refund-section-total" id="refundNewTotal">Rs. 0</span></div><div class="refund-search-box"><input id="refundNewSearch" aria-label="Search new medicine" class="search refund-search" placeholder="Search new medicines…" autocomplete="off"><div id="refundNewResults" class="refund-search-results" role="listbox"></div></div><div id="refundNewLines" class="refund-lines"><p class="refund-empty">No new medicines added.</p></div></section>
+<section class="refund-section"><div class="refund-section-heading"><div><h4>Returned medicines</h4></div><span class="refund-section-total" id="refundReturnTotal">Rs. 0</span></div><div class="refund-search-row"><div class="refund-search-box"><input id="refundReturnSearch" aria-label="Search returned medicine" class="search refund-search" placeholder="Search returned medicine…" autocomplete="off"><div id="refundReturnResults" class="refund-search-results" role="listbox"></div></div><button type="button" class="secondary refund-custom-btn" data-kind="return">+ Custom</button></div><div id="refundReturnLines" class="refund-lines"><p class="refund-empty">No returned medicines added.</p></div></section>
+<section class="refund-section refund-new-section"><div class="refund-section-heading"><div><h4>New medicines <span class="optional-label">Optional</span></h4></div><span class="refund-section-total" id="refundNewTotal">Rs. 0</span></div><div class="refund-search-row"><div class="refund-search-box"><input id="refundNewSearch" aria-label="Search new medicine" class="search refund-search" placeholder="Search new medicines…" autocomplete="off"><div id="refundNewResults" class="refund-search-results" role="listbox"></div></div><button type="button" class="secondary refund-custom-btn" data-kind="new">+ Custom</button></div><div id="refundNewLines" class="refund-lines"><p class="refund-empty">No new medicines added.</p></div></section>
 </div>
 <aside class="refund-side-column"><div class="refund-patient-fields"><label>Patient name<input id="refundPatientName" required placeholder="Enter patient name"></label><label>Token number<input id="refundTokenNumber" placeholder="Token number"></label></div>
 

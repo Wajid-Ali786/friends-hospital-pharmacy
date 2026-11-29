@@ -852,7 +852,7 @@ $("deleteMedicinesBtn").onclick=()=>{
  wrap.append(intro,search,top,list,counter,phrase,error,actions);refresh();
  openAppModal(wrap,"Delete medicines","Choose what to remove from this account.","content");
 };
-$("logoutBtn").onclick=()=>signOut(auth);
+$("logoutBtn").onclick=async()=>{if(await confirmAction("Log out","Do you want to log out of this account?","Log out"))signOut(auth);};
 $("addMedicineBtn").onclick=()=>openAddMedicine();
 $("cancelMedicine").onclick=closeMedicineModal;$("medicineForm").onsubmit=saveMedicine;
 $("medicineSearch").oninput=e=>{medicineVisibleCount=9;renderMedicines(e.target.value);};
@@ -890,7 +890,7 @@ $("billSearch").addEventListener("keydown",e=>{
 });
 $("discount").oninput=()=>{const field=$("discount"),sub=bill.reduce((sum,item)=>sum+Math.max(0,Number(item.qty)||0)*Math.max(0,Number(item.price)||0),0);if(field.value!==""&&Number(field.value)<0)field.value="0";else if(Number(field.value)>sub)field.value=String(sub);if(Number($("discount").value)>0)setDiscountEditor(true);clearMedicineRounding();renderBill();persistActiveDraft().catch(console.warn);};$("discountToggle").onclick=()=>{setDiscountEditor(true);const field=$("discount");field.focus();field.select();};$("patientName").addEventListener("input",()=>persistActiveDraft().catch(console.warn));$("tokenNumber").addEventListener("input",()=>persistActiveDraft().catch(console.warn));$("patientName").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("tokenNumber").focus();$("tokenNumber").select();}});$("tokenNumber").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const first=$("billItems").querySelector(".qty-controls input");if(first){first.focus();first.select();}else $("billSearch").focus();}});$("holdBill").onclick=holdCurrentBill;
 
-let refundReturns=[],refundPurchases=[],refundDraftLoaded=false,refundSaving=false;
+let refundReturns=[],refundPurchases=[],refundDraftLoaded=false,refundSaving=false,editingRefundId=null,editingRefundOriginal=null;
 const refundLineTotal=line=>Math.max(0,Number(line.quantity)||0)*Math.max(0,Number(line.unitPrice)||0);
 const refundTotals=()=>{
  const returned=refundReturns.reduce((sum,line)=>sum+refundLineTotal(line),0);
@@ -901,13 +901,14 @@ const refundTotals=()=>{
 };
 const refundMoney=value=>"Rs. "+Math.round(Number(value)||0).toLocaleString("en-PK");
 async function persistRefundDraft(){
- if(!localDB)return;
+ if(!localDB||editingRefundId)return;
  const draft={patientName:$("refundPatientName").value.trim(),tokenNumber:$("refundTokenNumber").value.trim(),returns:refundReturns.map(x=>({...x})),purchases:refundPurchases.map(x=>({...x})),updatedAt:Date.now()};
  if(draft.patientName||draft.tokenNumber||draft.returns.length||draft.purchases.length)await localDB.put("meta",draft,"activeRefundDraft");
  else await localDB.delete("meta","activeRefundDraft");
 }
+async function loadRefundDraftAgain(){refundDraftLoaded=false;await loadRefundDraft();}
 async function loadRefundDraft(){
- if(refundDraftLoaded||!localDB)return;
+ if(refundDraftLoaded||!localDB||editingRefundId)return;
  const draft=await localDB.get("meta","activeRefundDraft");
  if(draft){
   $("refundPatientName").value=draft.patientName||"";
@@ -917,9 +918,50 @@ async function loadRefundDraft(){
  }
  refundDraftLoaded=true;renderRefundWorkspace();
 }
-function addRefundMedicine(target,medicine){
- target.push({id:crypto.randomUUID(),medicineId:medicine.id,name:medicine.name,unit:medicine.unit||"Tablet",quantity:1,unitPrice:Math.max(0,Number(medicine.price)||0)});
+function afterRefundAdd(target){
  renderRefundWorkspace();persistRefundDraft().catch(console.warn);
+ const id=target===refundReturns?"refundReturnSearch":"refundNewSearch";
+ setTimeout(()=>{if($("appModal").classList.contains("hidden")){$(id)?.focus();}},80);
+}
+function addRefundMedicine(target,medicine){
+ const box=document.createElement("div");box.className="quantity-prompt";
+ const label=document.createElement("label");label.textContent="Quantity";
+ const input=document.createElement("input");input.type="number";input.min="1";input.step="1";input.value="1";input.inputMode="numeric";input.className="quantity-prompt-input";
+ const actions=document.createElement("div");actions.className="modal-actions";
+ const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary";cancel.textContent="Cancel";
+ const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="Add";
+ actions.append(cancel,add);box.append(label,input,actions);
+ openAppModal(box,target===refundReturns?"Returned medicine":"New medicine",medicine.name+" · "+medicinePriceText(medicine.price),"quantity");
+ cancel.onclick=()=>closeAppModal();
+ add.onclick=()=>{
+  const qty=Math.floor(Number(input.value));if(!Number.isFinite(qty)||qty<1){input.focus();return;}
+  const existing=target.find(x=>x.medicineId===medicine.id&&x.kind!=="custom");
+  if(existing)existing.quantity+=qty;
+  else target.push({id:crypto.randomUUID(),medicineId:medicine.id,kind:"medicine",name:medicine.name,unit:medicine.unit||"Tablet",quantity:qty,unitPrice:Math.max(0,Number(medicine.price)||0)});
+  closeAppModal();afterRefundAdd(target);
+ };
+ input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();add.click();}});
+ setTimeout(()=>{input.focus();input.select();},0);
+}
+function addRefundCustom(target){
+ const form=document.createElement("form");form.className="custom-item-form";
+ const mk=(text,input)=>{const l=document.createElement("label");l.className="custom-item-field";l.textContent=text;l.append(input);return l;};
+ const name=document.createElement("input");name.placeholder="Item name";name.required=true;
+ const qty=document.createElement("input");qty.type="number";qty.min="1";qty.step="1";qty.value="1";qty.inputMode="numeric";
+ const price=document.createElement("input");price.type="number";price.min="0";price.step="any";price.placeholder="Rs. 250";price.inputMode="decimal";
+ const actions=document.createElement("div");actions.className="modal-actions custom-item-actions";
+ const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary";cancel.textContent="Cancel";
+ const add=document.createElement("button");add.type="submit";add.className="primary";add.textContent="Add item";
+ actions.append(cancel,add);form.append(mk("Name",name),mk("Quantity",qty),mk("Price per unit",price),actions);
+ cancel.onclick=()=>closeAppModal();
+ form.addEventListener("submit",e=>{
+  e.preventDefault();const n=name.value.trim(),q=Math.floor(Number(qty.value)),pr=Number(price.value);
+  if(!n){name.focus();return;}if(!(q>=1)){qty.focus();return;}if(!Number.isFinite(pr)||pr<=0){price.focus();return;}
+  target.push({id:crypto.randomUUID(),medicineId:"",kind:"custom",name:n,unit:"Custom",quantity:q,unitPrice:pr});
+  closeAppModal();afterRefundAdd(target);
+ });
+ openAppModal(form,target===refundReturns?"Custom returned item":"Custom new item","","custom-item");
+ setTimeout(()=>name.focus(),0);
 }
 function renderRefundSearch(kind,query=""){
  const root=$(kind==="return"?"refundReturnResults":"refundNewResults");root.replaceChildren();
@@ -952,8 +994,8 @@ function renderRefundLines(kind){
   qty.addEventListener("focus",()=>qty.select());
   qty.oninput=()=>{const v=Math.floor(Number(qty.value));if(v>=1){line.quantity=v;total.textContent=refundMoney(refundLineTotal(line));renderRefundSummary();persistRefundDraft().catch(console.warn);}};
   qty.onchange=()=>{line.quantity=Math.max(1,Math.floor(Number(qty.value)||1));qty.value=String(line.quantity);total.textContent=refundMoney(refundLineTotal(line));renderRefundSummary();persistRefundDraft().catch(console.warn);};
-  const price=document.createElement("input");price.type="number";price.min="0";price.step="1";price.inputMode="decimal";price.value=String(line.unitPrice);price.className="refund-price";price.readOnly=!isReturn;price.title=isReturn?"Confirm the price originally paid for this returned medicine":"Current medicine price";price.setAttribute("aria-label","Unit price for "+line.name);
-  if(isReturn){price.addEventListener("focus",()=>price.select());price.oninput=()=>{line.unitPrice=Math.max(0,Number(price.value)||0);total.textContent=refundMoney(refundLineTotal(line));renderRefundSummary();persistRefundDraft().catch(console.warn);};}
+  const price=document.createElement("input");price.type="number";price.min="0";price.step="1";price.inputMode="decimal";price.value=String(line.unitPrice);price.className="refund-price";price.readOnly=!isReturn&&line.kind!=="custom";price.title=isReturn?"Confirm the price originally paid for this returned medicine":"Current medicine price";price.setAttribute("aria-label","Unit price for "+line.name);
+  if(isReturn||line.kind==="custom"){price.addEventListener("focus",()=>price.select());price.oninput=()=>{line.unitPrice=Math.max(0,Number(price.value)||0);total.textContent=refundMoney(refundLineTotal(line));renderRefundSummary();persistRefundDraft().catch(console.warn);};}
   const remove=document.createElement("button");remove.type="button";remove.className="refund-remove";remove.textContent="×";remove.setAttribute("aria-label","Remove "+line.name);remove.onclick=()=>{items.splice(index,1);renderRefundWorkspace();persistRefundDraft().catch(console.warn);};
   const fields=document.createElement("div");fields.className="refund-fields refund-line-pricing";
   fields.append(field("Qty",qty),field(isReturn?"Price paid":"Price",price),field("Total",total));
@@ -974,10 +1016,7 @@ function renderRefundSummary(){
  $("refundNetAmount").textContent=refundMoney(t.cashAmount);
  $("refundNetAmount").classList.toggle("refund-pay",t.cashDirection==="collect");
  $("refundNetAmount").classList.toggle("refund-cashout",t.cashDirection==="refund");
- const needName=!$("refundPatientName").value.trim(),needItem=!refundReturns.length;
- $("saveRefund").disabled=refundSaving||needItem||needName;
- const m=$("refundMessage");
- if(!refundSaving&&(!m.textContent||m.dataset.hint==="1")){const hint=(needItem||needName)&&(refundPurchases.length||$("refundPatientName").value||refundReturns.length)?(needName?"Enter the patient name to continue.":"Add at least one returned medicine."):"";m.textContent=hint;m.dataset.hint=hint?"1":"";}
+  $("saveRefund").disabled=refundSaving;$("saveRefund").textContent=editingRefundId?"Update transaction":"Save transaction";$("clearRefund").textContent=editingRefundId?"Cancel edit":"Clear";
 }
 async function nextRefundNumber(){
  const current=Number(await localDB.get("meta","refundCounter"))||0,next=current+1;
@@ -985,17 +1024,17 @@ async function nextRefundNumber(){
 }
 async function saveRefundTransaction(){
  if(refundSaving)return;
- if(!$("refundPatientName").value.trim()){ $("refundPatientName").focus();notify("Enter patient name first","warning");return;}
+ if(!$("refundPatientName").value.trim()){const f=$("refundPatientName");f.focus();f.classList.remove("field-attention");void f.offsetWidth;f.classList.add("field-attention");setTimeout(()=>f.classList.remove("field-attention"),2200);return;}
  if(!refundReturns.length){$("refundReturnSearch").focus();notify("Add at least one returned medicine","warning");return;}
  const totals=refundTotals();refundSaving=true;renderRefundWorkspace();$("refundMessage").textContent="Saving transaction…";
  try{
-  const now=new Date(),id=crypto.randomUUID(),receiptNumber=await nextRefundNumber();
-  const toSnapshot=lines=>lines.map((line,index)=>({kind:"medicine",medicineId:line.medicineId,name:line.name,unit:line.unit,quantity:Number(line.quantity),unitPrice:Number(line.unitPrice),lineTotal:refundLineTotal(line),itemNumber:index+1}));
+  const orig=editingRefundOriginal,now=orig?new Date(orig.createdAtMillis||Date.now()):new Date(),id=orig?orig.id:crypto.randomUUID(),receiptNumber=orig?orig.receiptNumber:await nextRefundNumber();
+  const toSnapshot=lines=>lines.map((line,index)=>({kind:line.kind==="custom"?"custom":"medicine",medicineId:line.medicineId||"",name:line.name,unit:line.unit,quantity:Number(line.quantity),unitPrice:Number(line.unitPrice),lineTotal:refundLineTotal(line),itemNumber:index+1}));
   const transaction={id,receiptNumber,transactionType:"refund",transactionKind:!refundPurchases.length?"refund-only":totals.cashDirection==="settled"?"exchange-settled":totals.cashDirection==="collect"?"purchase-with-refund-credit":"exchange-with-cash-refund",patientName:$("refundPatientName").value.trim(),tokenNumber:$("refundTokenNumber").value.trim(),refundItems:toSnapshot(refundReturns),newItems:toSnapshot(refundPurchases),returnedSubtotal:totals.returned,deductionRate:.25,deductionAmount:totals.deduction,refundCredit:totals.credit,newSubtotal:totals.purchases,netAmount:totals.net,cashDirection:totals.cashDirection,cashAmount:totals.cashAmount,finalTotal:totals.net,createdAt:now.toISOString(),createdAtMillis:now.getTime(),ownerUid:currentUser.uid};
   transaction.stockApplied=stock.refundEffect(transaction);
-  await localDB.put("bills",transaction);await queueChange(id,"set",transaction,"bills");await stock.applyBillChange(id,null,transaction.stockApplied,"Refund "+receiptNumber).catch(e=>console.warn("stock update",e));
+  await localDB.put("bills",transaction);await queueChange(id,"set",transaction,"bills");await stock.applyBillChange(id,orig?orig.stockApplied:null,transaction.stockApplied,"Refund "+receiptNumber+(orig?" edited":"")).catch(e=>console.warn("stock update",e));
   savedBills=[transaction,...savedBills.filter(x=>x.id!==id)].sort((x,y)=>(y.createdAtMillis||0)-(x.createdAtMillis||0));renderBillingHistory();
-  refundReturns=[];refundPurchases=[];$("refundPatientName").value="";$("refundTokenNumber").value="";$("refundMessage").textContent="";
+  refundReturns=[];refundPurchases=[];$("refundPatientName").value="";$("refundTokenNumber").value="";$("refundMessage").textContent="";editingRefundId=null;editingRefundOriginal=null;
   await localDB.delete("meta","activeRefundDraft");renderRefundWorkspace();
   if(navigator.onLine){try{await flushQueue();const stillPending=(await listPendingMeta(localDB)).some(job=>(job.collectionName||"medicines")==="bills"&&(job.targetId||job.id)===id);notify(stillPending?"Refund saved locally; Firebase sync is still pending · "+receiptNumber:"Refund synced successfully · "+receiptNumber,stillPending?"warning":"success",4200);}catch(syncErr){console.warn("Refund sync pending:",syncErr);notify("Refund saved locally; cloud sync will retry when available","warning",4200);}}
   else notify("Refund saved on this device; waiting for internet to sync","info",4200);
@@ -1003,7 +1042,16 @@ async function saveRefundTransaction(){
  }catch(error){console.error("Refund transaction failed:",error);$("refundMessage").textContent="Could not save: "+(error?.message||"Please try again");notify("Transaction could not be saved","error",4200);}
  finally{refundSaving=false;renderRefundWorkspace();}
 }
+function beginRefundEdit(item){
+ if(!billEditAllowed(item)){alert("This transaction is locked after 1 hour.");return;}
+ editingRefundId=item.id;editingRefundOriginal=item;
+ $("refundPatientName").value=item.patientName||"";$("refundTokenNumber").value=item.tokenNumber||"";
+ const conv=l=>({id:crypto.randomUUID(),medicineId:l.medicineId||"",kind:l.kind==="custom"?"custom":"medicine",name:l.name,unit:l.unit||"Tablet",quantity:Number(l.quantity)||1,unitPrice:Number(l.unitPrice)||0});
+ refundReturns=asArray(item.refundItems).map(conv);refundPurchases=asArray(item.newItems).map(conv);
+ $("refundMessage").textContent="";document.querySelector('.nav[data-page="refund"]').click();renderRefundWorkspace();
+}
 function clearRefundWorkspace(){
+ if(editingRefundId){editingRefundId=null;editingRefundOriginal=null;refundReturns=[];refundPurchases=[];$("refundPatientName").value="";$("refundTokenNumber").value="";$("refundMessage").textContent="";loadRefundDraftAgain();return;}
  if(!refundReturns.length&&!refundPurchases.length&&!$("refundPatientName").value.trim()&&!$("refundTokenNumber").value.trim())return;
  confirmAction("Clear refund workspace","Remove all returned and new medicines from this unsaved transaction?","Clear all").then(async ok=>{
   if(!ok)return;refundReturns=[];refundPurchases=[];$("refundPatientName").value="";$("refundTokenNumber").value="";$("refundReturnSearch").value="";$("refundNewSearch").value="";$("refundReturnResults").replaceChildren();$("refundNewResults").replaceChildren();await localDB.delete("meta","activeRefundDraft");renderRefundWorkspace();
@@ -1029,6 +1077,7 @@ $("refundNewSearch").oninput=e=>renderRefundSearch("new",e.target.value);
  });
 });
 ["refundPatientName","refundTokenNumber"].forEach(id=>$(id).addEventListener("input",()=>{renderRefundWorkspace();persistRefundDraft().catch(console.warn);}));
+document.querySelectorAll(".refund-custom-btn").forEach(b=>b.onclick=()=>addRefundCustom(b.dataset.kind==="return"?refundReturns:refundPurchases));
 $("saveRefund").onclick=saveRefundTransaction;$("clearRefund").onclick=clearRefundWorkspace;
 
 $("settingsGear")?.addEventListener("click",()=>document.querySelector('.nav[data-page="settings"]').click());
@@ -1189,7 +1238,7 @@ function showReceipt(item){
   addTotal(item.cashDirection==="collect"?"Cash to collect":item.cashDirection==="refund"?"Cash refunded":"Cash difference",item.cashAmount,"final");
   root.append(summary);const footer=document.createElement("p");footer.className="receipt-thanks";footer.textContent=item.cashDirection==="collect"?"Please collect the balance.":item.cashDirection==="refund"?"Refund paid to patient.":"Transaction settled.";root.append(footer);
   const actions=document.createElement("div");actions.className="receipt-detail-actions print-hide";
-  if(billEditAllowed(item)){const del=document.createElement("button");del.type="button";del.className="danger-button";del.textContent="Delete transaction";del.onclick=async()=>{closeAppModal();await deleteSavedBill(item);};actions.append(del);}
+  if(billEditAllowed(item)){const ed=document.createElement("button");ed.type="button";ed.className="primary";ed.textContent="Edit transaction";ed.onclick=()=>{closeAppModal();beginRefundEdit(item);};actions.append(ed);const del=document.createElement("button");del.type="button";del.className="danger-button";del.textContent="Delete transaction";del.onclick=async()=>{closeAppModal();await deleteSavedBill(item);};actions.append(del);}
   const print=document.createElement("button");print.type="button";print.className="secondary print-hide";print.textContent="Print receipt";print.onclick=printReceipt;actions.append(print);root.append(actions);
   openAppModal(root,"Refund / Exchange "+item.receiptNumber,"Transaction details and receipt.","view");return;
  }
