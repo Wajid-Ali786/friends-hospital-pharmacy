@@ -26,7 +26,7 @@
 @media (hover:none),(max-width:760px){#historyPage .history-actions{gap:10px}#historyPage .history-actions .tiny{min-height:44px!important;min-width:44px!important}#addCustomItemBtn{min-height:44px}.qty-btn,.remove-item{min-width:40px;min-height:40px}}
 @media (max-width:760px){
  #appView.app{display:block!important;height:100dvh!important;overflow:hidden!important}
- #appView .sidebar{position:fixed!important;top:auto!important;bottom:0!important;left:0!important;right:0!important;z-index:60!important;width:100%!important;height:auto!important;max-height:none!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;overflow:visible!important;touch-action:auto!important;background:#102f29!important;border-top:1px solid rgba(255,255,255,.12);box-shadow:0 -8px 24px rgba(0,0,0,.18)!important}
+ #appView .sidebar{position:fixed!important;top:auto!important;bottom:0!important;left:0!important;right:0!important;z-index:60!important;width:100%!important;height:auto!important;max-height:none!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;overflow:visible!important;touch-action:auto!important;background:#102f29!important;border-top:1px solid rgba(255,255,255,.12);box-shadow:0 -8px 24px rgba(0,0,0,.18)!important}
  #appView .sidebar .brand{position:fixed;top:0;left:0;right:0;z-index:59;height:52px;display:flex;align-items:center;gap:10px;padding:0 128px 0 14px;background:linear-gradient(180deg,#153e32,#102f27);box-shadow:0 2px 12px rgba(0,0,0,.14)}
  #appView .sidebar .brand small{display:none}.sidebar .brand b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  #appView .sidebar .brand .brand-mark.logo-image.small{width:34px!important;height:34px!important;flex:0 0 34px!important;border-radius:9px}
@@ -74,11 +74,6 @@ button,.qty-btn,.nav{touch-action:manipulation}
 #refundPage .refund-search:focus,#refundPage .refund-search:not(:placeholder-shown){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2379907f' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:13px center!important}
 #refundPage .refund-search-results{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:40;display:grid;gap:2px;margin:0;padding:6px;max-height:min(46vh,340px);overflow-y:auto;overscroll-behavior:contain;background:#fff;border:1px solid #c9dccf;border-radius:14px;box-shadow:0 16px 36px rgba(18,56,38,.22)}
 #refundPage .refund-search-results:empty{display:none}
-#refundPage .refund-search-option{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:10px;min-height:48px;padding:8px 10px;border:0;border-radius:10px;background:transparent;text-align:left;font-size:14px;cursor:pointer}
-#refundPage .refund-search-option span{font-weight:700;color:#1d2f26;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#refundPage .refund-search-option small{color:#4f7a62;font-weight:700;white-space:nowrap}
-#refundPage .refund-search-option b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#e4f2ea;color:#1f6b47}
-#refundPage .refund-search-option:hover,#refundPage .refund-search-option.keyboard-active{background:#eff8f2}
 #refundPage .refund-search-empty{margin:0;padding:12px;color:#7a8a80;font-size:13px;text-align:center}
 #refundPage .refund-lines{display:grid;gap:10px;margin-top:12px}
 #refundPage .refund-lines:empty{display:none}
@@ -277,8 +272,6 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 #appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed,#appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:focus,#appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:active{background:#cfdad3!important;border-color:transparent!important;box-shadow:none!important}
 #appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:checked,#appModalDialog #medicineForm .rounding-eligibility input#roundingAllowed:checked:focus{background:#238653!important}
 /* refund dropdown highlight */
-#refundPage .refund-search-option:hover,#refundPage .refund-search-option.keyboard-active{background:#cdeedb!important;box-shadow:inset 4px 0 0 #238653}
-#refundPage .refund-search-option:hover span,#refundPage .refund-search-option.keyboard-active span{color:#0f3d26}
 /* refund compact */
 #refundPage .refund-patient-fields{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:10px;margin-bottom:10px}
 #refundPage .refund-patient-fields label{font-size:11px;gap:3px}
@@ -307,6 +300,65 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
  #appModalDialog #medicineForm .form-actions{margin:0 -16px;padding:10px 16px 12px;gap:8px}
  #appModalDialog #medicineForm .form-actions button{min-height:40px;font-size:14px;border-radius:10px}
 }
+
+/* ===== v113 ===== */
+#appModalSubtitle:empty{display:none}
+#appView .settings-gear{display:none!important}
+.side-bottom{display:flex;flex-direction:column;gap:6px}
+.side-bottom .nav{width:100%}
+@media(max-width:760px){
+ #appView .sidebar .nav[data-page="settings"]{display:none!important}
+ #appView .sidebar .brand{padding-right:170px!important}
+ #appView .connection{right:56px!important}
+ #appView .settings-gear{display:grid!important;place-items:center;position:fixed;top:7px;right:8px;z-index:61;width:38px;height:38px;border:0;border-radius:11px;background:rgba(255,255,255,.12);color:#d8efe4;padding:0}
+ #appView .settings-gear .ui-icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8}
+ #appView .settings-gear.active{background:#2f8a5e;color:#fff}
+}
+#refundPage .refund-patient-fields{display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 12px;padding:12px;border:1px solid #e1ebe4;border-radius:16px;background:#fff}
+#refundPage .refund-search-option{border:0;border-radius:10px;background:transparent;cursor:pointer;font-size:14px;min-height:48px;display:grid!important;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 10px!important;text-align:left}
+#refundPage .refund-opt-thumb{width:40px;height:40px;border-radius:9px;object-fit:cover;background:#eef6f1;display:grid;place-items:center;color:#6aa586;font-style:normal;font-size:16px}
+#refundPage .refund-opt-text{display:grid;gap:1px;min-width:0;font-weight:400}
+#refundPage .refund-opt-text strong{display:block;line-height:1.35;font-size:14px;color:#1d2f26;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:auto;height:auto;background:none;place-items:unset}
+#refundPage .refund-opt-text small{font-size:12px;color:#6c7f73;font-weight:600}
+#refundPage .refund-search-option em{font-style:normal;font-weight:800;font-size:13px;color:#1f6b47;white-space:nowrap}
+#refundPage .refund-search-option:hover:not(.keyboard-active){background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+#refundPage .refund-search-option.keyboard-active{background:#cdeedb!important;box-shadow:inset 4px 0 0 #238653!important}
+#refundPage .refund-line{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 10px!important;min-height:0!important}
+#refundPage .refund-line-description{flex:1 1 150px;min-width:0}
+#refundPage .refund-fields{display:flex!important;gap:8px;align-items:flex-end;flex:0 0 auto}
+#refundPage .refund-field{gap:1px}
+#refundPage .refund-field>small{font-size:10px}
+#refundPage .refund-field:nth-child(1){width:58px}#refundPage .refund-field:nth-child(2){width:84px}#refundPage .refund-field:nth-child(3){width:84px}
+#refundPage .refund-field input{height:32px!important;font-size:14px!important;padding:0 8px!important}
+#refundPage .refund-field .refund-line-total{min-height:32px;font-size:14px}
+#refundPage .refund-remove{width:30px;height:30px;align-self:center}
+@media(max-width:720px){#refundPage .refund-line-description{flex-basis:calc(100% - 40px)}#refundPage .refund-fields{flex:1 1 100%}#refundPage .refund-field:nth-child(3){flex:1;width:auto}}
+
+@media(max-width:720px){
+ #refundPage .refund-line{position:relative;display:block!important;padding:8px 44px 8px 10px!important}
+ #refundPage .refund-line-description{display:flex!important;align-items:baseline;gap:8px;height:auto!important;min-height:0!important;margin:0 0 6px;grid-area:auto}
+ #refundPage .refund-line-description b{font-size:14px}
+ #refundPage .refund-fields{display:flex!important;gap:8px;width:100%}
+ #refundPage .refund-remove{position:absolute;top:8px;right:8px;margin:0}
+ #settingsPage .account-card{flex-direction:row!important;align-items:center!important}
+ #settingsPage .account-card .logout-btn{width:auto!important;flex:none}
+}
+
+@media(max-width:720px){
+ #refundPage .refund-layout{display:flex!important;flex-direction:column;gap:12px}
+ #refundPage .refund-side-column{display:contents!important}
+ #refundPage .refund-patient-fields{order:0;margin:0;grid-template-columns:1fr 120px}
+ #refundPage .refund-main-column{order:1}
+ #refundPage .refund-calculation{order:2}
+ #refundPage #refundMessage{order:3}
+ #refundPage .refund-actions{order:4}
+}
+
+@media(max-width:720px){
+ #refundPage .refund-layout{align-items:stretch!important;grid-template-columns:none!important}
+ #refundPage .refund-layout>*,#refundPage .refund-side-column>*{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box;margin-left:0!important;margin-right:0!important}
+ #refundPage .refund-patient-fields{grid-template-columns:minmax(0,1fr) 110px}
+}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
@@ -331,8 +383,8 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
   </div>
   <div id="appView" class="app hidden">
     <aside class="sidebar"><div class="brand"><img class="brand-mark small logo-image" src="./assets/icons/app-icon.png" alt=""><div><b>Friends Hospital</b><small>Pharmacy Store</small></div></div>
-      <button class="nav active" data-page="medicines"><span class="nav-ico" aria-hidden="true">▦</span><span class="nav-label">Medicines</span></button><button class="nav" data-page="billing"><span class="nav-ico" aria-hidden="true">▤</span><span class="nav-label">Billing</span></button><button class="nav" data-page="history"><span class="nav-ico" aria-hidden="true">▧</span><span class="nav-label">History</span></button><button class="nav" data-page="refund"><span class="nav-ico" aria-hidden="true">↩</span><span class="nav-label">Refund</span></button><button class="nav" data-page="stock"><span class="nav-ico" aria-hidden="true">▥</span><span class="nav-label">Stock</span></button><button class="nav" data-page="settings"><span class="nav-ico" aria-hidden="true">⚙</span><span class="nav-label">Settings</span></button>
-      <div class="side-bottom"><span id="connection" class="connection">● Connecting…</span></div>
+            <button class="nav" data-page="billing"><span class="nav-ico" aria-hidden="true">▤</span><span class="nav-label">Billing</span></button><button class="nav active" data-page="medicines"><span class="nav-ico" aria-hidden="true">▦</span><span class="nav-label">Medicines</span></button><button class="nav" data-page="stock"><span class="nav-ico" aria-hidden="true">▥</span><span class="nav-label">Stock</span></button><button class="nav" data-page="history"><span class="nav-ico" aria-hidden="true">▧</span><span class="nav-label">History</span></button><button class="nav" data-page="refund"><span class="nav-ico" aria-hidden="true">↩</span><span class="nav-label">Refund</span></button>
+      <div class="side-bottom"><span id="connection" class="connection">● Connecting…</span><button class="nav" data-page="settings"><span class="nav-ico" aria-hidden="true">⚙</span><span class="nav-label">Settings</span></button></div><button id="settingsGear" class="settings-gear" type="button" aria-label="Settings"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2L10 21h4l.4-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z"/></svg></button>
     </aside>
     <main class="main"><header><div><p class="eyebrow">FRIENDS HOSPITAL / PHARMACY</p><h2 id="pageTitle">Medicines</h2></div><span id="userLabel" class="user-pill">User</span></header>
       <section id="medicinesPage" class="page">
@@ -356,14 +408,14 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 </section>
        <section id="refundPage" class="page hidden">
 <div id="refundWorkspace" class="refund-workspace">
-<div class="refund-patient-fields"><label>Patient name<input id="refundPatientName" required placeholder="Enter patient name"></label><label>Token number<input id="refundTokenNumber" placeholder="Token number"></label></div>
 <div class="refund-layout">
 <div class="refund-main-column">
 <section class="refund-section"><div class="refund-section-heading"><div><h4>Returned medicines</h4></div><span class="refund-section-total" id="refundReturnTotal">Rs. 0</span></div><div class="refund-search-box"><input id="refundReturnSearch" aria-label="Search returned medicine" class="search refund-search" placeholder="Search returned medicine…" autocomplete="off"><div id="refundReturnResults" class="refund-search-results" role="listbox"></div></div><div id="refundReturnLines" class="refund-lines"><p class="refund-empty">No returned medicines added.</p></div></section>
 <section class="refund-section refund-new-section"><div class="refund-section-heading"><div><h4>New medicines <span class="optional-label">Optional</span></h4></div><span class="refund-section-total" id="refundNewTotal">Rs. 0</span></div><div class="refund-search-box"><input id="refundNewSearch" aria-label="Search new medicine" class="search refund-search" placeholder="Search new medicines…" autocomplete="off"><div id="refundNewResults" class="refund-search-results" role="listbox"></div></div><div id="refundNewLines" class="refund-lines"><p class="refund-empty">No new medicines added.</p></div></section>
 </div>
-<aside class="refund-side-column">
-<div class="refund-calculation"><div class="refund-calculation-heading"><h4>Payment summary</h4><span>Auto calculated</span></div><div class="refund-summary-row"><span>Returned medicines</span><b id="refundSubtotal">Rs. 0</b></div><div class="refund-summary-row deduction"><span>25% deduction</span><b id="refundDeduction">− Rs. 0</b></div><div class="refund-summary-row credit"><span>Refund credit</span><b id="refundCredit">Rs. 0</b></div><div class="refund-summary-row"><span>New medicines</span><b id="refundPurchaseTotal">Rs. 0</b></div><div class="refund-net-row"><div><small id="refundNetLabel">Cash refund to patient</small><b id="refundNetHint">Refund amount</b></div><strong id="refundNetAmount">Rs. 0</strong></div></div>
+<aside class="refund-side-column"><div class="refund-patient-fields"><label>Patient name<input id="refundPatientName" required placeholder="Enter patient name"></label><label>Token number<input id="refundTokenNumber" placeholder="Token number"></label></div>
+
+<div class="refund-calculation"><div class="refund-calculation-heading"><h4>Payment summary</h4><span>Auto calculated</span></div><div class="refund-summary-row"><span>Returned medicines</span><b id="refundSubtotal">Rs. 0</b></div><div class="refund-summary-row deduction"><span>25% deduction</span><b id="refundDeduction">− Rs. 0</b></div><div class="refund-summary-row credit"><span>Credit for patient</span><b id="refundCredit">Rs. 0</b></div><div class="refund-summary-row"><span>New medicines</span><b id="refundPurchaseTotal">Rs. 0</b></div><div class="refund-net-row"><div><small id="refundNetLabel">Cash refund to patient</small><b id="refundNetHint">Refund amount</b></div><strong id="refundNetAmount">Rs. 0</strong></div></div>
 <div id="refundMessage" class="refund-message" aria-live="polite"></div><div class="refund-actions"><button id="clearRefund" class="secondary" type="button">Clear</button><button id="saveRefund" class="primary" type="button" disabled>Save transaction</button></div>
 </aside>
 </div>

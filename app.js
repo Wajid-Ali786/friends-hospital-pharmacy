@@ -371,7 +371,7 @@ function openAddMedicine(prefill=""){
  if(!medicineModeEnabled||!currentUser||!localDB)return;
  $("medicineForm").reset();$("medicineId").value="";$("medicineName").value=prefill;resetMedicineImagePreview();$("medicinePackagings")?.classList.add("hidden");$("medicineImageMode").value="replace";showNewPackingFields();
  $("medicineForm").querySelector('button[type="submit"]').textContent="Save medicine";
- show("medicineForm",true);openAppModal($("medicineForm"),"Add Medicine","Enter medicine details and optionally upload an image.","medicine");
+ show("medicineForm",true);openAppModal($("medicineForm"),"Add Medicine","","medicine");
  $("medicineName").focus();
 }
 function closeMedicineModal(){
@@ -744,7 +744,7 @@ function editMedicine(m){
  $("medicineUnit").value=m.unit;$("medicinePrice").value=m.price;
  $("medicineTags").value=(m.tags||[]).join(", ");$("roundingAllowed").checked=m.roundingAllowed===true;
  $("medicineForm").querySelector('button[type="submit"]').textContent="Update medicine";$("medicineImageMode").value="replace";$("newPackingName").value="";$("newPackingUnit").value=m.unit;$("newPackingPrice").value=m.price;showNewPackingFields();
- show("medicineForm",true);openAppModal($("medicineForm"),"Edit Medicine","Update medicine details or replace its uploaded image.","medicine");
+ show("medicineForm",true);openAppModal($("medicineForm"),"Edit Medicine","","medicine");
 }
 async function removeMedicine(id){
  if(!medicineModeEnabled)return;
@@ -928,10 +928,13 @@ function renderRefundSearch(kind,query=""){
  if(!matches.length){const empty=document.createElement("p");empty.className="refund-search-empty";empty.textContent="No matching medicine found.";root.append(empty);return;}
  matches.forEach(m=>{
   const button=document.createElement("button");button.type="button";button.className="refund-search-option";button.setAttribute("role","option");button.setAttribute("aria-selected","false");
-  const name=document.createElement("span");name.textContent=m.name;
-  const meta=document.createElement("small");meta.textContent=(m.unit||"Tablet")+" · "+medicinePriceText(m.price);
-  const add=document.createElement("b");add.textContent="+";
-  button.append(name,meta,add);
+  const thumb=m.image?document.createElement("img"):document.createElement("i");thumb.className="refund-opt-thumb";
+  if(m.image){thumb.src=m.image;thumb.alt="";thumb.loading="lazy";}else thumb.textContent="✚";
+  const text=document.createElement("div");text.className="refund-opt-text";const name=document.createElement("strong");name.textContent=m.name;const unit=document.createElement("small");unit.textContent=m.unit||"Tablet";text.append(name,unit);
+  const price=document.createElement("em");price.textContent=medicinePriceText(m.price);
+  button.append(thumb,text,price);
+  const position=root.children.length;
+  button.onmouseenter=()=>{refundSearchActiveIndex[kind]=position;[...root.querySelectorAll(".refund-search-option")].forEach((row,i)=>{row.classList.toggle("keyboard-active",i===position);row.setAttribute("aria-selected",String(i===position));});};
   button.onclick=()=>{addRefundMedicine(kind==="return"?refundReturns:refundPurchases,m);$(kind==="return"?"refundReturnSearch":"refundNewSearch").value="";root.replaceChildren();refundSearchActiveIndex[kind]=-1;};
   root.append(button);
  });
@@ -966,8 +969,8 @@ function renderRefundSummary(){
  const t=refundTotals();
  $("refundReturnTotal").textContent=refundMoney(t.returned);$("refundNewTotal").textContent=refundMoney(t.purchases);
  $("refundSubtotal").textContent=refundMoney(t.returned);$("refundDeduction").textContent="− "+refundMoney(t.deduction);$("refundCredit").textContent=refundMoney(t.credit);$("refundPurchaseTotal").textContent=refundMoney(t.purchases);
- $("refundNetLabel").textContent=t.cashDirection==="collect"?"Amount to collect":t.cashDirection==="refund"?"Cash refund to patient":"No cash difference";
- $("refundNetHint").textContent=t.cashDirection==="collect"?"Patient pays":t.cashDirection==="refund"?"Pay patient":"Settled";
+ $("refundNetLabel").textContent=t.cashDirection==="collect"?"Patient gives you":t.cashDirection==="refund"?"You give the patient":"No cash to exchange";
+ $("refundNetHint").textContent=t.cashDirection==="collect"?"Take cash from patient":t.cashDirection==="refund"?"Give cash to patient":"All settled";
  $("refundNetAmount").textContent=refundMoney(t.cashAmount);
  $("refundNetAmount").classList.toggle("refund-pay",t.cashDirection==="collect");
  $("refundNetAmount").classList.toggle("refund-cashout",t.cashDirection==="refund");
@@ -1028,7 +1031,8 @@ $("refundNewSearch").oninput=e=>renderRefundSearch("new",e.target.value);
 ["refundPatientName","refundTokenNumber"].forEach(id=>$(id).addEventListener("input",()=>{renderRefundWorkspace();persistRefundDraft().catch(console.warn);}));
 $("saveRefund").onclick=saveRefundTransaction;$("clearRefund").onclick=clearRefundWorkspace;
 
-document.querySelectorAll(".nav[data-page]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".nav[data-page]").forEach(x=>x.classList.toggle("active",x===b));["medicines","billing","history","refund","stock","settings"].forEach(p=>show(p+"Page",p===b.dataset.page));$("pageTitle").textContent=(b.querySelector(".nav-label")?.textContent||b.textContent).trim();if(b.dataset.page==="billing")renderBillSearch();if(b.dataset.page==="history"&&(!historyUnsubscribe||historyOwnerUid!==currentUser?.uid))startBillingHistory();if(b.dataset.page==="refund")loadRefundDraft().catch(console.warn);if(b.dataset.page==="stock")stock.refresh();});
+$("settingsGear")?.addEventListener("click",()=>document.querySelector('.nav[data-page="settings"]').click());
+document.querySelectorAll(".nav[data-page]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".nav[data-page]").forEach(x=>x.classList.toggle("active",x===b));$("settingsGear")?.classList.toggle("active",b.dataset.page==="settings");["medicines","billing","history","refund","stock","settings"].forEach(p=>show(p+"Page",p===b.dataset.page));$("pageTitle").textContent=(b.querySelector(".nav-label")?.textContent||b.textContent).trim();if(b.dataset.page==="billing")renderBillSearch();if(b.dataset.page==="history"&&(!historyUnsubscribe||historyOwnerUid!==currentUser?.uid))startBillingHistory();if(b.dataset.page==="refund")loadRefundDraft().catch(console.warn);if(b.dataset.page==="stock")stock.refresh();});
 function showBillValidation(errors){
   const patient=$("patientName"),items=$("billItems"),message=$("billMessage");
   const needsPatient=errors.some(x=>x.field==="patient");
