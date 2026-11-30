@@ -1,4 +1,4 @@
-// Stock management: Godown (back store) + Counter (pharmacy shelf).
+// Stock management: Godown (back store) + Shop (pharmacy shelf).
 // Every change is an append-only "move" (ledger). Balances live in users/{uid}/stock/{medicineId}
 // and are changed with Firestore increment() inside a transaction, so two devices can work
 // together and a retried upload is never applied twice.
@@ -6,7 +6,7 @@
 // Quantities are stored in the unit the BILL sells (e.g. tablets). The person types and sees
 // stock in the pack unit of that medicine (Box, Bottle, Strip...), plus loose items if any.
 
-const TYPE_LABEL={receive:"Stock received",transfer:"Moved to counter",sale:"Sold (bill)",refund:"Refund return",count:"Count correction",setup:"Opening stock"};
+const TYPE_LABEL={receive:"Stock received",transfer:"Moved to shop",sale:"Sold (bill)",refund:"Refund return",count:"Count correction",setup:"Opening stock"};
 const UNIT_GUESS={tablet:["Box",10],capsule:["Box",10],strip:["Box",10],syrup:["Bottle",1],injection:["Vial",1],suspension:["Bottle",1],drops:["Bottle",1],cream:["Tube",1],ointment:["Tube",1],piece:["Piece",1],box:["Box",1],bottle:["Bottle",1]};
 const r3=n=>Math.round((Number(n)||0)*1000)/1000;
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -33,7 +33,7 @@ export function createStock(ctx){
   const c=cfgOf(id);if(!c)return {key:"none",text:"Not set"};
   let out=false,low=false,refill=false;
   for(const l of c.lines){const b=balance(id,l.id),tot=b.c+b.g;if(tot<=0)out=true;else if(Number(c.low)>0&&tot<=Number(c.low)*l.per)low=true;if(b.c<=0&&b.g>0)refill=true;}
-  if(out)return {key:"out",text:"Out"};if(low)return {key:"low",text:"Low"};if(refill)return {key:"refill",text:"Refill counter"};return {key:"ok",text:"OK"};
+  if(out)return {key:"out",text:"Out"};if(low)return {key:"low",text:"Low"};if(refill)return {key:"refill",text:"Move to shop"};return {key:"ok",text:"OK"};
  }
  const meds=()=>(ctx.medicines()||[]).filter(m=>m&&m.id&&m.name).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
  const medById=id=>(ctx.medicines()||[]).find(m=>m.id===id);
@@ -109,7 +109,7 @@ export function createStock(ctx){
  const flushSoon=()=>{if(navigator.onLine)ctx.flush().then(()=>refresh()).catch(e=>console.warn("stock sync pending",e));else refresh();};
 
  // ---------- bills ----------
- // Returns {medicineId: units} for tracked medicines (positive = taken from counter).
+ // Returns {medicineId: units} for tracked medicines (positive = taken from shop).
  function billEffect(items,kind="sale"){
   const out={};
   for(const it of items||[]){
@@ -131,7 +131,7 @@ export function createStock(ctx){
    if(diff>0){const b=balance(id,saleLine(c).id);if(b.c<=0)low.push(medById(id)?.name||"medicine");}
   }
   render();flushSoon();
-  if(low.length)notify("Counter stock finished: "+low.slice(0,3).join(", ")+(low.length>3?" +"+(low.length-3):"")+" — move more from godown.","warning",6500);
+  if(low.length)notify("Shop stock finished: "+low.slice(0,3).join(", ")+(low.length>3?" +"+(low.length-3):"")+" — move more from godown.","warning",6500);
  }
 
  // ---------- UI helpers ----------
@@ -148,7 +148,7 @@ export function createStock(ctx){
   const rows=all.map(m=>({m,c:cfgOf(m.id),s:statusOf(m.id)})).sort((a,b)=>(order[a.s.key]-order[b.s.key])||String(a.m.name).localeCompare(String(b.m.name)));
   const count=k=>rows.filter(r=>r.s.key===k).length;
   const sum=$("stockSummary");
-  if(sum){sum.innerHTML="";[["Tracked",rows.filter(r=>r.c).length+"/"+rows.length,"all"],["Low",count("low"),"low"],["Out",count("out"),"out"],["Refill",count("refill"),"refill"]].forEach(([t,v,f])=>{const b=el("button","stk-tile"+(filter===f&&f!=="all"?" active":""),"<strong>"+esc(v)+"</strong><small>"+esc(t)+"</small>");b.type="button";b.onclick=()=>{filter=filter===f?"all":f;render();};sum.append(b);});}
+  if(sum){sum.innerHTML="";[["set up",rows.filter(r=>r.c).length+" of "+rows.length,"all"],["low",count("low"),"low"],["out",count("out"),"out"],["to move to shop",count("refill"),"refill"]].forEach(([t,v,f])=>{const b=el("button","stk-tile"+(filter===f&&f!=="all"?" active":""),"<strong>"+esc(v)+"</strong> <small>"+esc(t)+"</small>");b.type="button";b.onclick=()=>{filter=filter===f?"all":f;render();};sum.append(b);});}
   document.querySelectorAll("#stockFilters .stk-chip").forEach(b=>b.classList.toggle("active",b.dataset.f===filter));
   const q=term.trim().toLowerCase();
   const shown=rows.filter(r=>(!q||String(r.m.name).toLowerCase().includes(q)||(r.m.tags||[]).some(t=>String(t).toLowerCase().includes(q)))&&(filter==="all"||(filter==="none"?!r.c:filter==="tracked"?!!r.c:r.s.key===filter)));
@@ -157,13 +157,10 @@ export function createStock(ctx){
   for(const r of shown){
    const card=el("button","stk-card "+r.s.key);card.type="button";
    const head=el("div","stk-head","<b>"+esc(r.m.name)+"</b><span class='stk-badge "+r.s.key+"'>"+esc(r.s.text)+"</span>");card.append(head);
-   if(!r.c){card.append(el("div","stk-none","Tap to set up stock"));}
+   if(!r.c){card.append(el("div","stk-none","Not set up yet. Tap to set up."));}
    else for(const l of r.c.lines){
     const b=balance(r.m.id,l.id);
-    const row=el("div","stk-cols");
-    if(r.c.lines.length>1)row.append(el("div","stk-line",esc(l.label)));
-    row.append(el("div","","<small>Counter</small><strong class='"+(b.c<0?"neg":"")+"'>"+esc(fmt(b.c,l))+"</strong>"),el("div","","<small>Godown</small><strong class='"+(b.g<0?"neg":"")+"'>"+esc(fmt(b.g,l))+"</strong>"),el("div","","<small>Total</small><strong>"+esc(fmt(r.c?b.c+b.g:0,l))+"</strong>"));
-    card.append(row);
+    card.append(el("div","stk-where",(r.c.lines.length>1?"<span class='stk-line'>"+esc(l.label)+"</span>":"")+"<span>Shop <b class='"+(b.c<0?"neg":"")+"'>"+esc(fmt(b.c,l))+"</b></span><span>Godown <b class='"+(b.g<0?"neg":"")+"'>"+esc(fmt(b.g,l))+"</b></span>"));
    }
    card.onclick=()=>r.c?sheet(r.m.id):setupForm(r.m.id);
    list.append(card);
@@ -174,7 +171,7 @@ export function createStock(ctx){
  function balanceBlock(medId){
   const c=cfgOf(medId),box=el("div","stk-bal");
   if(!c)return box;
-  for(const l of c.lines){const b=balance(medId,l.id);box.append(el("div","stk-bal-row",(c.lines.length>1?"<span class='stk-line'>"+esc(l.label)+"</span>":"")+"<span>Counter <b>"+esc(fmt(b.c,l))+"</b></span><span>Godown <b>"+esc(fmt(b.g,l))+"</b></span>"));}
+  for(const l of c.lines){const b=balance(medId,l.id);box.append(el("div","stk-bal-row",(c.lines.length>1?"<span class='stk-line'>"+esc(l.label)+"</span>":"")+"<span><small>In shop</small><b>"+esc(fmt(b.c,l))+"</b></span><span><small>In godown</small><b>"+esc(fmt(b.g,l))+"</b></span>"));}
   return box;
  }
  function sheet(medId){
@@ -182,13 +179,13 @@ export function createStock(ctx){
   const node=el("div","stk-sheet");node.append(balanceBlock(medId));
   const grid=el("div","stk-actions");
   const mk=(icon,title,sub,fn)=>{const b=el("button","stk-action","<span class='stk-ico'>"+icon+"</span><span><b>"+esc(title)+"</b><small>"+esc(sub)+"</small></span>");b.type="button";b.onclick=fn;grid.append(b);};
-  mk("＋","Receive stock","New delivery → godown",()=>qtyForm(medId,"receive"));
-  mk("→","Move to counter","Godown → shelf",()=>qtyForm(medId,"transfer"));
-  mk("✓","Correct count","Enter the real count",()=>countForm(medId));
-  mk("⚙","Setup","Pack size, low alert",()=>setupForm(medId));
+  mk("＋","Add stock","New delivery arrived",()=>qtyForm(medId,"receive"));
+  mk("→","Move to shop","From godown to shelf",()=>qtyForm(medId,"transfer"));
+  mk("✓","Fix count","Set the real number",()=>countForm(medId));
+  mk("⚙","Settings","Pack size, low alert",()=>setupForm(medId));
   node.append(grid);
-  const hist=el("button","secondary stk-wide","Recent history");hist.type="button";hist.onclick=()=>historySheet(medId);node.append(hist);
-  openAppModal(node,m.name,"Stock · Counter and Godown");
+  const hist=el("button","stk-link","View history");hist.type="button";hist.onclick=()=>historySheet(medId);node.append(hist);
+  openAppModal(node,m.name,"");
  }
  function lineSelect(c){
   if(c.lines.length<2)return {node:null,get:()=>c.lines[0]};
@@ -214,8 +211,8 @@ export function createStock(ctx){
   const note=el("label","stk-field","<span>Note (optional)</span>"),ni=document.createElement("input");ni.name="stockNote";ni.setAttribute("aria-label","Note");ni.placeholder=mode==="receive"?"Supplier / invoice":"e.g. morning refill";note.append(ni);node.append(note);
   const warn=el("p","stk-warn");node.append(warn);
   const act=el("div","stk-buttons");const cancel=el("button","secondary","Cancel");cancel.type="button";cancel.onclick=()=>sheet(medId);
-  const save=el("button","primary",mode==="receive"?"Add to godown":"Move to counter");save.type="submit";act.append(cancel,save);node.append(act);
-  const check=()=>{if(mode!=="transfer"){warn.textContent="";return;}const l=line0(),b=balance(medId,l.id),need=inputs.base(l.per);warn.textContent=need>b.g?"Godown has only "+fmt(b.g,l)+". Counter will still be updated.":"";};
+  const save=el("button","primary",mode==="receive"?"Add to godown":"Move to shop");save.type="submit";act.append(cancel,save);node.append(act);
+  const check=()=>{if(mode!=="transfer"){warn.textContent="";return;}const l=line0(),b=balance(medId,l.id),need=inputs.base(l.per);warn.textContent=need>b.g?"Godown has only "+fmt(b.g,l)+". Shop will still be updated.":"";};
   node.addEventListener("input",check);
   node.onsubmit=async e=>{
    e.preventDefault();const l=line0(),qty=inputs.base(l.per);
@@ -224,10 +221,10 @@ export function createStock(ctx){
    try{
     if(mode==="receive")await addMove({type:"receive",medicineId:medId,lineId:l.id,dg:qty,name:m.name,note:ni.value.trim()});
     else await addMove({type:"transfer",medicineId:medId,lineId:l.id,dg:-qty,dc:qty,name:m.name,note:ni.value.trim()});
-    closeAppModal();render();flushSoon();notify((mode==="receive"?"Received: ":"Moved to counter: ")+fmt(qty,l)+" · "+m.name,"success",3200);
+    closeAppModal();render();flushSoon();notify((mode==="receive"?"Received: ":"Moved to shop: ")+fmt(qty,l)+" · "+m.name,"success",3200);
    }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");idle(save);}
   };
-  openAppModal(node,m.name,mode==="receive"?"Receive stock into godown":"Move stock from godown to counter");
+  openAppModal(node,m.name,mode==="receive"?"Add new stock to godown":"Move from godown to shop");
   setTimeout(()=>inputs.boxes.focus(),80);
  }
  function countForm(medId){
@@ -238,7 +235,7 @@ export function createStock(ctx){
   const fields=c.lines.map(l=>{
    const b=balance(medId,l.id),box=el("div","stk-count");
    if(c.lines.length>1)box.append(el("div","stk-line",esc(l.label)));
-   const cc=qtyInputs(l.per,"Counter ("+String(l.label).toLowerCase()+")"),gg=qtyInputs(l.per,"Godown ("+String(l.label).toLowerCase()+")");
+   const cc=qtyInputs(l.per,"Shop ("+String(l.label).toLowerCase()+")"),gg=qtyInputs(l.per,"Godown ("+String(l.label).toLowerCase()+")");
    const setVals=(inp,base)=>{const per=Math.max(1,l.per);const bx=Math.floor(Math.abs(base)/per+1e-9)*(base<0?-1:1);inp.boxes.value=String(bx);if(inp.loose)inp.loose.value=String(r3(base-bx*per));};
    setVals(cc,b.c);setVals(gg,b.g);box.append(cc.node,gg.node);node.append(box);
    return {l,b,cc,gg};
@@ -251,7 +248,7 @@ export function createStock(ctx){
     closeAppModal();render();flushSoon();notify(changed?"Count saved · "+m.name:"No difference — nothing changed.","success",3200);
    }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");idle(save);}
   };
-  openAppModal(node,m.name,"Correct count");
+  openAppModal(node,m.name,"Fix count");
  }
  function setupForm(medId){
   if(!needEdit())return;
@@ -279,7 +276,7 @@ export function createStock(ctx){
   const add=el("button","secondary stk-wide","+ Add another pack size");add.type="button";add.onclick=()=>{if(lines.length>=4)return;lines.push({id:"p"+Date.now().toString(36),label:"Box",per:g.per});draw();};node.append(add);
   const low=el("label","stk-field","<span>Low-stock alert (packs, total)</span>"),li=document.createElement("input");li.type="number";li.min="0";li.step="any";li.inputMode="decimal";li.value=String(c?.low??0);li.setAttribute("aria-label","Low stock alert");low.append(li);node.append(low);
   let opening=null;
-  if(!c){node.append(el("h4","stk-sub","Opening stock (packs)"));const row=el("div","stk-qty");const mkIn=(lab,n)=>{const w=el("label","stk-field","<span>"+lab+"</span>"),inp=document.createElement("input");inp.type="number";inp.min="0";inp.step="any";inp.inputMode="decimal";inp.placeholder="0";inp.name=n;inp.setAttribute("aria-label",lab);w.append(inp);row.append(w);return inp;};opening={ai:mkIn("Counter now","openCounter"),bi:mkIn("Godown now","openGodown")};node.append(row);}
+  if(!c){node.append(el("h4","stk-sub","Opening stock (packs)"));const row=el("div","stk-qty");const mkIn=(lab,n)=>{const w=el("label","stk-field","<span>"+lab+"</span>"),inp=document.createElement("input");inp.type="number";inp.min="0";inp.step="any";inp.inputMode="decimal";inp.placeholder="0";inp.name=n;inp.setAttribute("aria-label",lab);w.append(inp);row.append(w);return inp;};opening={ai:mkIn("Shop now","openShop"),bi:mkIn("Godown now","openGodown")};node.append(row);}
   const act=el("div","stk-buttons");const cancel=el("button","secondary","Cancel");cancel.type="button";cancel.onclick=()=>closeAppModal();const save=el("button","primary",c?"Save setup":"Start tracking");save.type="submit";act.append(cancel,save);node.append(act);
   node.onsubmit=async e=>{
    e.preventDefault();
@@ -300,7 +297,7 @@ export function createStock(ctx){
  function moveLine(mv,showName){
   const m=medById(mv.medicineId),c=cfgOf(mv.medicineId),l=c?(c.lines.find(x=>x.id===mv.lineId)||c.lines[0]):{label:"unit",per:1};
   const delta=mv.type==="transfer"?Math.abs(mv.dc):(Number(mv.dc)||0)+(Number(mv.dg)||0);
-  const where=mv.type==="transfer"?"godown → counter":mv.type==="receive"?"godown":(Number(mv.dc)&&!Number(mv.dg))?"counter":(!Number(mv.dc)&&Number(mv.dg))?"godown":"";
+  const where=mv.type==="transfer"?"godown → shop":mv.type==="receive"?"godown":(Number(mv.dc)&&!Number(mv.dg))?"shop":(!Number(mv.dc)&&Number(mv.dg))?"godown":"";
   const row=el("div","stk-move");
   row.innerHTML="<div><b>"+esc(showName?(m?.name||mv.name||"Medicine"):(TYPE_LABEL[mv.type]||mv.type))+"</b><small>"+esc((showName?(TYPE_LABEL[mv.type]||mv.type)+" · ":"")+timeText(mv.createdAtMillis)+(mv.note?" · "+mv.note:""))+"</small></div><span class='"+(delta<0?"neg":"pos")+"'>"+esc((delta>0?"+":"")+fmt(delta,l).replace(/^-/,"-"))+"<small>"+esc(where)+"</small></span>";
   return row;
@@ -321,7 +318,7 @@ export function createStock(ctx){
   const moved=list.filter(x=>x.type==="transfer"),recv=list.filter(x=>x.type==="receive"||x.type==="setup"),count=list.filter(x=>x.type==="count");
   const sales={};list.filter(x=>x.type==="sale"||x.type==="refund").forEach(x=>{sales[x.medicineId]=r3((sales[x.medicineId]||0)+(-(Number(x.dc)||0)));});
   const sect=(title,arr)=>{if(!arr.length)return;node.append(el("h4","stk-sub",esc(title)+" <span>"+arr.length+"</span>"));const box=el("div","stk-moves");arr.forEach(x=>box.append(moveLine(x,true)));node.append(box);};
-  sect("Moved to counter",moved);
+  sect("Moved to shop",moved);
   sect("Stock received",recv);
   sect("Count corrections",count);
   const ids=Object.keys(sales).filter(k=>sales[k]);
@@ -335,18 +332,18 @@ export function createStock(ctx){
   if(!rows.length)node.append(el("p","stk-empty","Nothing is low right now."));
   else{
    const lines=[];const box=el("div","stk-moves");
-   rows.forEach(r=>{const l=saleLine(r.c),b=balance(r.m.id,l.id),total=b.c+b.g;lines.push(r.m.name+" — "+(total<=0?"OUT":fmt(total,l)+" left"));const row=el("div","stk-move");row.innerHTML="<div><b>"+esc(r.m.name)+"</b><small>Counter "+esc(fmt(b.c,l))+" · Godown "+esc(fmt(b.g,l))+"</small></div><span class='stk-badge "+r.s.key+"'>"+esc(r.s.text)+"</span>";box.append(row);});
+   rows.forEach(r=>{const l=saleLine(r.c),b=balance(r.m.id,l.id),total=b.c+b.g;lines.push(r.m.name+" — "+(total<=0?"OUT":fmt(total,l)+" left"));const row=el("div","stk-move");row.innerHTML="<div><b>"+esc(r.m.name)+"</b><small>Shop "+esc(fmt(b.c,l))+" · Godown "+esc(fmt(b.g,l))+"</small></div><span class='stk-badge "+r.s.key+"'>"+esc(r.s.text)+"</span>";box.append(row);});
    node.append(box);
    const copy=el("button","primary stk-wide","Copy list");copy.type="button";copy.onclick=async()=>{try{await navigator.clipboard.writeText("Order list\n"+lines.join("\n"));notify("List copied","success",2200);}catch(e){notify("Could not copy","warning");}};node.append(copy);
   }
-  openAppModal(node,"To order","Medicines that are low or finished");
+  openAppModal(node,"Order list","Medicines that are low or finished");
  }
  function openingSheet(){
   if(!needEdit())return;
   const todo=meds().filter(m=>!cfgOf(m.id));
   if(!todo.length){notify("All medicines are already set up.","info");return;}
   const node=el("form","stk-form");node.noValidate=true;
-  node.append(el("p","muted small-text","Type how many packs are on the counter and in the godown. Leave a row empty to skip it. Pack names and sizes are guessed — you can fix them later in Setup."));
+  node.append(el("p","muted small-text","Type how many packs are in the shop and in the godown. Leave a row empty to skip it. Pack names are guessed; you can change them later in Settings."));
   const rows=todo.map(m=>{
    const g=guess(m),row=el("div","stk-open-row");
    const name=el("div","stk-open-name","<b>"+esc(m.name)+"</b><small></small>");
@@ -355,7 +352,7 @@ export function createStock(ctx){
    if(g.per<=1){sm.textContent="Counted in "+g.unit.toLowerCase()+"s";per.hidden=true;sm.append(per);}
    else{sm.append(document.createTextNode("1 "+g.unit.toLowerCase()+" = "));sm.append(per);sm.append(document.createTextNode(" "+String(m.unit||"").toLowerCase()));}
    const c=document.createElement("input"),gd=document.createElement("input");
-   for(const [i,lab,n] of [[c,"Counter","openC"],[gd,"Godown","openG"]]){i.type="number";i.min="0";i.step="any";i.inputMode="decimal";i.placeholder=lab;i.name=n;i.setAttribute("aria-label",lab+" packs for "+m.name);}
+   for(const [i,lab,n] of [[c,"Shop","openC"],[gd,"Godown","openG"]]){i.type="number";i.min="0";i.step="any";i.inputMode="decimal";i.placeholder=lab;i.name=n;i.setAttribute("aria-label",lab+" packs for "+m.name);}
    row.append(name,c,gd);node.append(row);return {m,g,per,c,gd};
   });
   const act=el("div","stk-buttons");const cancel=el("button","secondary","Cancel");cancel.type="button";cancel.onclick=()=>closeAppModal();const save=el("button","primary","Save opening stock");save.type="submit";act.append(cancel,save);node.append(act);
@@ -367,7 +364,7 @@ export function createStock(ctx){
     closeAppModal();render();flushSoon();notify(n?n+" medicines set up.":"Nothing entered.","success",3600);
    }catch(err){console.error(err);notify("Could not save: "+(err?.message||"error"),"error");idle(save);}
   };
-  openAppModal(node,"Opening stock","Starting quantities for your medicines");
+  openAppModal(node,"Start stock","Enter what you have now");
  }
 
  function bind(){

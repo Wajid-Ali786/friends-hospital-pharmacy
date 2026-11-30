@@ -408,6 +408,32 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
  #appModalDialog #medicineForm .medicine-image-picker{min-height:0!important;height:auto!important;align-items:center}
  #appModalDialog #medicineForm .medicine-image-picker>*{margin:0!important}
 }
+
+/* ===== v118: simple stock screen ===== */
+.stk-summary{display:flex;flex-wrap:wrap;gap:6px}
+.stk-summary .stk-tile{min-height:0!important;height:auto!important;line-height:1.2}
+.stk-tile{display:inline-flex!important;align-items:baseline;gap:5px;padding:5px 12px!important;border-radius:999px!important;font-size:13px}
+.stk-tile strong{font-size:14px}.stk-tile small{font-size:12px;color:#5f7367}
+.stk-filters{gap:6px}.stk-chip{min-height:32px!important;padding:0 12px!important;font-size:13px!important}
+.stk-list{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))!important;gap:8px!important}
+.stk-card{min-height:0!important;padding:10px 14px!important;gap:4px!important;border-radius:14px!important}
+.stk-head b{font-size:15px}
+.stk-badge{font-size:11.5px;font-weight:700}
+.stk-where{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:#6a7c71}
+.stk-where b{color:#1f2f27;font-size:14px;font-weight:700}.stk-where b.neg{color:#c0392b}
+.stk-where .stk-line{font-weight:700;color:#3f6b52}
+.stk-none{font-size:12.5px;color:#8a998f}
+.stk-bal{display:grid;gap:8px;margin-bottom:12px}
+.stk-bal-row{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;align-items:stretch}
+.stk-bal-row .stk-line{grid-column:1/-1;font-size:12px;font-weight:700;color:#3f6b52}
+.stk-bal-row>span:not(.stk-line){display:grid;gap:2px;padding:10px 12px;border-radius:12px;background:#f2f8f4;border:1px solid #e1ece5}
+.stk-bal-row small{font-size:12px;color:#6a7c71}.stk-bal-row b{font-size:18px;color:#1f2f27}
+.stk-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important}
+.stk-action{display:flex!important;align-items:center;gap:10px;padding:10px 12px!important;min-height:0!important;text-align:left;border-radius:12px!important}
+.stk-action .stk-ico{width:30px!important;height:30px!important;flex:none;font-size:15px;border-radius:9px}
+.stk-action b{font-size:14px}.stk-action small{display:block;font-size:12px;color:#7a8b80;font-weight:400}
+.stk-link{display:block;width:100%;margin-top:10px;padding:8px;border:0;background:none;color:#2f7a52;font-weight:700;font-size:13.5px;cursor:pointer}
+@media(max-width:520px){.stk-actions{grid-template-columns:1fr 1fr!important}.stk-action{flex-direction:row!important;text-align:left!important;justify-content:flex-start!important;padding:9px 10px!important}.stk-action small{display:none}}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
@@ -472,8 +498,8 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 <section id="historyPage" class="page hidden"><div class="panel"><div class="history-toolbar"><div class="history-tools"><input id="historySearch" aria-label="Search bills by receipt number or patient" class="search" placeholder="Receipt or patient…"><button id="statementBtn" class="primary statement-open" type="button">Statement</button></div></div><div id="billingHistoryList"><p class="muted">Loading billing history…</p></div></div><div id="receiptDetail" class="panel receipt-detail hidden"></div><div id="statementModal" class="statement-modal hidden" role="dialog" aria-modal="true" aria-labelledby="statementTitle"><div class="statement-dialog"><div class="statement-modal-head"><div><span class="eyebrow">PHARMACY RECORDS</span><h3 id="statementTitle">Billing Statement</h3><p class="muted small-text">Select a period to prepare your statement.</p></div><button id="statementClose" class="statement-close" type="button" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div><div class="statement-controls"><label>Statement period<select id="statementPeriod"><option value="week">This Week</option><option value="month" selected>This Month</option><option value="lastMonth">Last Month</option><option value="today">Today</option><option value="custom">Custom Date Range</option></select></label><div id="statementCustomDates" class="statement-date-fields hidden"><label>From<input id="statementFrom" type="date"></label><label>To<input id="statementTo" type="date"></label></div><div class="statement-actions"><button id="statementGenerate" class="primary" type="button">Generate Statement</button><button id="statementPrint" class="secondary" type="button">Print / Save PDF</button></div></div><div id="statementPreview" class="statement-preview"><p class="muted">Choose a period and select Generate statement.</p></div><div id="statementPrintArea" class="statement-print-area"></div></div></div></section>
       <section id="stockPage" class="page hidden"><div class="panel stk-panel">
  <div id="stockSummary" class="stk-summary"></div>
- <div class="stk-tools"><input id="stockSearch" type="search" name="stockSearch" class="search" placeholder="Search medicine…" aria-label="Search stock" autocomplete="off"><div class="stk-bar"><button id="stockTodayBtn" type="button" class="secondary">Today</button><button id="stockOrderBtn" type="button" class="secondary">To order</button><button id="stockOpeningBtn" type="button" class="secondary">Opening stock</button></div></div>
- <div id="stockFilters" class="stk-filters"><button type="button" class="stk-chip active" data-f="all">All</button><button type="button" class="stk-chip" data-f="tracked">Tracked</button><button type="button" class="stk-chip" data-f="none">Not set</button><button type="button" class="stk-chip" data-f="low">Low</button><button type="button" class="stk-chip" data-f="out">Out</button><button type="button" class="stk-chip" data-f="refill">Refill</button></div>
+ <div class="stk-tools"><input id="stockSearch" type="search" name="stockSearch" class="search" placeholder="Search medicine…" aria-label="Search stock" autocomplete="off"><div class="stk-bar"><button id="stockTodayBtn" type="button" class="secondary">Today</button><button id="stockOrderBtn" type="button" class="secondary">Order list</button><button id="stockOpeningBtn" type="button" class="secondary">Start stock</button></div></div>
+ <div id="stockFilters" class="stk-filters"><button type="button" class="stk-chip active" data-f="all">All</button><button type="button" class="stk-chip" data-f="tracked">Set up</button><button type="button" class="stk-chip" data-f="none">Not set</button><button type="button" class="stk-chip" data-f="low">Low</button><button type="button" class="stk-chip" data-f="out">Out</button><button type="button" class="stk-chip" data-f="refill">Move to shop</button></div>
  
  <div id="stockList" class="stk-list"></div>
 </div></section>
