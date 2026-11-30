@@ -72,16 +72,28 @@ function closeAppModal(){
  $("appModal").classList.add("hidden");$("appModalDialog")?.classList.remove("confirm-mode","bill-edit-mode");$("appModalBody").replaceChildren();
  document.body.classList.remove("modal-open");modalNode=null;modalPlaceholder=null;modalKind="";
 }
-function confirmAction(title,message,confirmLabel="Delete"){
+function busyStart(btn,label){
+ if(!btn)return()=>{};const prev=btn.textContent;btn.classList.add("is-busy");btn.setAttribute("aria-busy","true");btn.disabled=true;btn.textContent=label;
+ return()=>{btn.classList.remove("is-busy");btn.removeAttribute("aria-busy");btn.disabled=false;if(btn.textContent===label)btn.textContent=prev;};
+}
+function confirmAction(title,message,confirmLabel="Delete",task=null,busyLabel="Working…"){
  return new Promise(resolve=>{
   const box=document.createElement("div");box.className="confirm-dialog-content";
   const copy=document.createElement("p");copy.textContent=message;
+  const problem=document.createElement("p");problem.className="message error";problem.setAttribute("role","alert");
   const actions=document.createElement("div");actions.className="modal-actions";
   const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary";cancel.textContent="Cancel";
   const yes=document.createElement("button");yes.type="button";yes.className="danger-button";yes.textContent=confirmLabel;
-  actions.append(cancel,yes);box.append(copy,actions);
+  actions.append(cancel,yes);box.append(copy,problem,actions);
+  let working=false;
   const finish=value=>{closeAppModal();resolve(value);};
-  cancel.onclick=()=>finish(false);yes.onclick=()=>finish(true);
+  cancel.onclick=()=>{if(!working)finish(false);};
+  yes.onclick=async()=>{
+   if(working)return;if(!task){finish(true);return;}
+   working=true;yes.disabled=cancel.disabled=true;yes.classList.add("is-busy");yes.textContent=busyLabel;problem.textContent="";
+   try{await task();finish(true);}
+   catch(err){working=false;yes.disabled=cancel.disabled=false;yes.classList.remove("is-busy");yes.textContent=confirmLabel;problem.textContent="Could not complete: "+(err?.message||"unknown error");}
+  };
   openAppModal(box,title,"Please confirm this action.","confirm");
  });
 }
@@ -594,7 +606,7 @@ function renderPendingBills(){
   const amountWrap=document.createElement("div");amountWrap.className="pending-bill-amount";
   const amount=document.createElement("strong");amount.textContent=wholeMoney(Math.max(0,total));
   const del=document.createElement("button");del.type="button";del.className="pending-delete";del.innerHTML='<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M9 6V4h6v2m3 0-1 14H7L6 6m4 4v7m4-7v7"/></svg>';del.title="Delete pending bill";del.setAttribute("aria-label","Remove pending bill for "+(d.patientName||"unnamed patient"));
-  del.onclick=async e=>{e.stopPropagation();if(!await confirmAction("Remove pending bill","Delete this temporarily held bill?","Delete"))return;pendingBills=pendingBills.filter(x=>x.id!==d.id);await persistPendingBills();notify("Pending bill removed","info");};
+  del.onclick=async e=>{e.stopPropagation();if(del.dataset.busy)return;del.dataset.busy="1";try{if(await confirmAction("Remove pending bill","Delete this temporarily held bill?","Delete",async()=>{pendingBills=pendingBills.filter(x=>x.id!==d.id);await persistPendingBills();},"Deleting…"))notify("Pending bill removed","info");}finally{delete del.dataset.busy;}};
   amountWrap.append(amount,del);info.append(name,meta);card.append(info,amountWrap);
   card.onclick=()=>resumePendingBill(d.id);
   card.onkeydown=e=>{if(e.target===card&&(e.key==="Enter"||e.key===" ")){e.preventDefault();resumePendingBill(d.id);}};
@@ -700,6 +712,11 @@ function renderBill(){
 }
 
 async function saveMedicine(e){
+ e.preventDefault();if(medicineSaving)return;medicineSaving=true;
+ const releaseMed=busyStart(e.submitter||document.querySelector('#medicineForm button[type="submit"]'),"Saving…");
+ try{await saveMedicineInner(e);}finally{medicineSaving=false;releaseMed();}
+}
+async function saveMedicineInner(e){
  e.preventDefault();if(!medicineModeEnabled||!currentUser||!localDB)return;
  const id=$("medicineId").value||crypto.randomUUID(),old=medicines.find(m=>m.id===id),mode=old?$("medicineImageMode").value:"replace";
  let imageDraft=medicineImageDraft||"",file=$("medicineImage").files?.[0];
@@ -837,7 +854,7 @@ $("deleteMedicinesBtn").onclick=()=>{
   const ids=checks.filter(x=>x.input.checked).map(x=>x.input.value);
   if(!ids.length||phrase.value.trim()!=="DELETE")return;
   if(!medicineModeEnabled||currentUser?.uid!==uid||localDB!==dbRef){error.textContent="Session changed. Close this window and try again.";return;}
-  submit.disabled=true;cancel.disabled=true;submit.textContent="Deleting…";error.textContent="";
+  submit.disabled=true;cancel.disabled=true;submit.classList.add("is-busy");submit.textContent="Deleting…";error.textContent="";
   try{
    const idSet=new Set(ids);
    for(const id of ids){await dbRef.put("pending",{id:"medicines:"+id,targetId:id,collectionName:"medicines",type:"delete",data:null,queuedAt:Date.now(),revision:crypto.randomUUID()});await dbRef.delete("medicines",id);}
@@ -1016,7 +1033,7 @@ function renderRefundSummary(){
  $("refundNetAmount").textContent=refundMoney(t.cashAmount);
  $("refundNetAmount").classList.toggle("refund-pay",t.cashDirection==="collect");
  $("refundNetAmount").classList.toggle("refund-cashout",t.cashDirection==="refund");
-  $("saveRefund").disabled=refundSaving;$("saveRefund").textContent=editingRefundId?"Update transaction":"Save transaction";$("clearRefund").textContent=editingRefundId?"Cancel edit":"Clear";
+  $("saveRefund").disabled=refundSaving;$("saveRefund").classList.toggle("is-busy",refundSaving);$("saveRefund").textContent=refundSaving?(editingRefundId?"Updating…":"Saving…"):editingRefundId?"Update transaction":"Save transaction";$("clearRefund").textContent=editingRefundId?"Cancel edit":"Clear";
 }
 async function nextRefundNumber(){
  const current=Number(await localDB.get("meta","refundCounter"))||0,next=current+1;
@@ -1113,9 +1130,11 @@ async function buildBillSnapshot(){
  const receiptNumber=previous?.receiptNumber||await nextBillNumber();
  return {id:editingBillId||crypto.randomUUID(),receiptNumber,patientName,tokenNumber:$("tokenNumber").value.trim()||"",items:adjustedItems.map((item,index)=>({...item,itemNumber:index+1})),subtotal,discount,rounding,finalTotal,stockApplied:stock.billEffect(adjustedItems),createdAt:previous?.createdAt||now.toISOString(),createdAtMillis:previous?.createdAtMillis||now.getTime(),ownerUid:currentUser.uid};
 }
+let billSaving=false,medicineSaving=false,deletingBillId="";
 async function saveCurrentBill({printAfter=false}={}){
  if(!currentUser){$("billMessage").textContent="Please sign in again.";return;}
- $("saveBill").disabled=true;$("printBill").disabled=true;$("billMessage").classList.remove("validation-alert");$("billMessage").textContent="Saving bill…";
+ if(billSaving)return;billSaving=true;
+ const releaseBill=busyStart(printAfter?$("printBill"):$("saveBill"),editingBillId?"Updating…":"Saving…");$("saveBill").disabled=true;$("printBill").disabled=true;$("billMessage").classList.remove("validation-alert");$("billMessage").textContent="Saving bill…";
  try{
   const snapshot=await buildBillSnapshot();if(!snapshot)return;
   if(editingBillId&&!billEditAllowed({createdAtMillis:editingBillCreatedAt}))throw new Error("The 1-hour edit period has expired.");
@@ -1130,7 +1149,7 @@ async function saveCurrentBill({printAfter=false}={}){
   bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);roundingApplied=0;roundingBase=null;await localDB.delete("meta","activeBillDraft");renderBill();notify((wasEditing?"Bill updated: ":"Bill saved: ")+snapshot.receiptNumber,"success");
   if(printAfter){showReceipt(snapshot);printReceipt();notify("Receipt ready to print: "+snapshot.receiptNumber,"success");}
  }catch(err){console.error("Save bill failed:",err);$("billMessage").classList.remove("validation-alert");$("billMessage").textContent="Bill could not be saved: "+(err?.message||"Unknown error");notify("Bill could not be saved: "+(err?.message||"Please try again"),"error",5200);}
- finally{$("saveBill").disabled=false;$("printBill").disabled=false;}
+ finally{billSaving=false;releaseBill();$("saveBill").disabled=false;$("printBill").disabled=false;}
 }
 $("saveBill").onclick=()=>saveCurrentBill();
 $("printBill").onclick=()=>saveCurrentBill({printAfter:true});
@@ -1198,10 +1217,17 @@ function cancelBillEdit(){
 }
 async function deleteSavedBill(item){
  if(!billEditAllowed(item)){alert("This bill is locked after 1 hour.");return;}
- if(!await confirmAction("Delete bill","Delete receipt "+item.receiptNumber+"? This cannot be undone.","Delete bill"))return;
- notify("Deleting receipt "+item.receiptNumber,"info",2200);
- try{await localDB.delete("bills",item.id);await queueChange(item.id,"delete",item,"bills");await stock.applyBillChange(item.id,item.stockApplied,{},"Bill "+(item.receiptNumber||"")+" deleted").catch(e=>console.warn("stock update",e));savedBills=savedBills.filter(x=>x.id!==item.id);renderBillingHistory();notify("Bill deleted","success");if(navigator.onLine)flushQueue().catch(console.warn);}
- catch(err){notify("Delete failed: "+err.message,"error",5200);}
+ if(deletingBillId===item.id)return;
+ deletingBillId=item.id;
+ try{
+  const done=await confirmAction(item.transactionType==="refund"?"Delete transaction":"Delete bill","Delete receipt "+item.receiptNumber+"? This cannot be undone.",item.transactionType==="refund"?"Delete transaction":"Delete bill",async()=>{
+   await localDB.delete("bills",item.id);await queueChange(item.id,"delete",item,"bills");
+   await stock.applyBillChange(item.id,item.stockApplied,{},"Receipt "+(item.receiptNumber||"")+" deleted").catch(e=>console.warn("stock update",e));
+   savedBills=savedBills.filter(x=>x.id!==item.id);renderBillingHistory();
+  },"Deleting…");
+  if(done){notify(item.transactionType==="refund"?"Transaction deleted":"Bill deleted","success");if(navigator.onLine)flushQueue().catch(console.warn);}
+ }catch(err){notify("Delete failed: "+err.message,"error",5200);}
+ finally{deletingBillId="";}
 }
 function printReceipt(){
  const root=$("receiptDetail");if(!root)return;
@@ -1494,15 +1520,17 @@ async function exportBackup(){
  }
  const portable=await makePortableBackupMedicines(chosen);
  const includeBills=mode==="all";
- const backup={format:"friends-pharmacy-backup",version:4,backupType:includeBills?"complete":mode==="selected"?"selected-medicines":"medicines-only",exportedAt:new Date().toISOString(),ownerUid:currentUser.uid,manifest:{medicineCount:portable.length,billCount:includeBills?allBills.length:0,imageCount:backupImageCount(portable)},medicines:portable,bills:includeBills?allBills:[]};
+ const stockRows=includeBills?(await localDB.getAll("stock")).filter(r=>r&&r.id&&r.cfg):[],heldRows=includeBills?asArray(pendingBills).filter(x=>x&&typeof x==="object"):[];
+ const billDraftRow=includeBills?await localDB.get("meta","activeBillDraft"):null,refundDraftRow=includeBills?await localDB.get("meta","activeRefundDraft"):null;
+ const backup={format:"friends-pharmacy-backup",version:4,backupType:includeBills?"complete":mode==="selected"?"selected-medicines":"medicines-only",exportedAt:new Date().toISOString(),ownerUid:currentUser.uid,manifest:{stockCount:includeBills?stockRows.length:0,heldBillCount:includeBills?heldRows.length:0,medicineCount:portable.length,billCount:includeBills?allBills.length:0,imageCount:backupImageCount(portable)},medicines:portable,bills:includeBills?allBills:[],...(includeBills?{stock:stockRows,heldBills:heldRows,drafts:{bill:billDraftRow||null,refund:refundDraftRow||null}}:{})};
  const verified=JSON.parse(JSON.stringify(backup));
- if(verified.medicines.length!==backup.manifest.medicineCount||verified.bills.length!==backup.manifest.billCount||backupImageCount(verified.medicines)!==backup.manifest.imageCount)throw Error("Backup verification failed.");
+ if(verified.medicines.length!==backup.manifest.medicineCount||verified.bills.length!==backup.manifest.billCount||backupImageCount(verified.medicines)!==backup.manifest.imageCount||(includeBills&&((verified.stock||[]).length!==backup.manifest.stockCount||(verified.heldBills||[]).length!==backup.manifest.heldBillCount||(!!verified.drafts.bill)!==(!!billDraftRow)||(!!verified.drafts.refund)!==(!!refundDraftRow))))throw Error("Backup verification failed.");
  const blob=new Blob([JSON.stringify(verified,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download="friends-pharmacy-"+backup.backupType+"-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
  const line="Export complete: "+portable.length+" medicines, "+backup.manifest.imageCount+" images, "+backup.manifest.billCount+" bills.";
  const node=$("importStatus");if(node){node.textContent=line;node.className="message success";}notify(line,"success",7000);
 }
-$("exportData").onclick=async()=>{const button=$("exportData");button.disabled=true;try{await exportBackup();}catch(err){console.error("Backup export failed:",err);const line="Export failed: "+(err?.message||"Unknown error");const node=$("importStatus");if(node){node.textContent=line;node.className="message error";}notify(line,"error",10000);}finally{button.disabled=false;}};
+$("exportData").onclick=async()=>{const button=$("exportData"),releaseExport=busyStart(button,"Exporting…");try{await exportBackup();}catch(err){console.error("Backup export failed:",err);const line="Export failed: "+(err?.message||"Unknown error");const node=$("importStatus");if(node){node.textContent=line;node.className="message error";}notify(line,"error",10000);}finally{releaseExport();}};
 
 
 let installPrompt=null;function updateInstallButton(){const installed=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;show("installAppWrap",!!installPrompt&&!installed);}window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;updateInstallButton();});window.addEventListener("appinstalled",()=>{installPrompt=null;updateInstallButton();});$("installAppBtn").onclick=async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;updateInstallButton();};window.matchMedia("(display-mode: standalone)").addEventListener?.("change",updateInstallButton);function showUpdateBanner(){
@@ -1516,7 +1544,7 @@ let installPrompt=null;function updateInstallButton(){const installed=window.mat
 if("serviceWorker" in navigator){const hadController=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController)showUpdateBanner();});window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js",{updateViaCache:"none"}).then(reg=>{setInterval(()=>reg.update().catch(()=>{}),30*60*1000);}).catch(err=>console.warn("Service worker:",err)));}updateInstallButton();
 $("importData").onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
- const button=$("importData");button.disabled=true;
+ const button=$("importData");button.disabled=true;const importLabel=button.closest("label");importLabel?.classList.add("is-busy");
  const statusNode=$("importStatus");
  const showImportStatus=(line,type="success")=>{if(statusNode){statusNode.textContent=line;statusNode.className="message "+type;}notify(line,type,10000);};
  try{
@@ -1547,23 +1575,38 @@ $("importData").onchange=async e=>{
    }
    if(importedBills){const allBills=await dbRef.getAll("bills");const maxNumber=allBills.reduce((max,item)=>Math.max(max,Number(String(item.receiptNumber||"").replace(/^B-/,""))||0),0);await dbRef.put("meta",maxNumber,"billCounter");}
   }
+  let restoredDrafts=0;
+  if(mode==="all"){
+   medicines=await dbRef.getAll("medicines");
+   if(Array.isArray(data.stock)&&data.stock.length){const rows=data.stock.filter(r=>r&&r.id&&r.cfg).map(r=>({...r,id:safeDocId(r.id)}));await stock.restoreFromBackup(rows).catch(err=>{console.warn("Stock restore:",err);rejected++;});}
+   if(data.drafts&&typeof data.drafts==="object"){
+    // Never overwrite work in progress: drafts are restored only when this device has none (they appear after the app is reopened).
+    for(const [key,name] of [["bill","activeBillDraft"],["refund","activeRefundDraft"]]){const d=data.drafts[key];if(d&&typeof d==="object"&&!await dbRef.get("meta",name)){await dbRef.put("meta",d,name);restoredDrafts++;}}
+   }
+   if(Array.isArray(data.heldBills)&&data.heldBills.length){const have=new Set(asArray(pendingBills).map(x=>x?.id));const extra=data.heldBills.filter(x=>x&&typeof x==="object"&&!have.has(x.id));if(extra.length){pendingBills=[...asArray(pendingBills),...extra];await persistPendingBills();}}
+  }
   medicines=await dbRef.getAll("medicines");
   if(currentUser?.uid!==uid||localDB!==dbRef)throw Error("Account changed during import.");
+  // Verify what was written, not what was attempted.
+  const haveMeds=new Set(medicines.map(x=>x.id)),haveBills=new Set((await dbRef.getAll("bills")).map(x=>x.id));
+  rejected+=importedMedicineIds.filter(id=>!haveMeds.has(id)).length+importedBillIds.filter(id=>!haveBills.has(id)).length;
+  let restoredStock=0;
+  if(mode==="all"&&Array.isArray(data.stock)){const haveStock=new Set((await dbRef.getAll("stock")).filter(r=>r&&r.cfg).map(r=>r.id));const wanted=data.stock.filter(r=>r&&r.id&&r.cfg&&haveMeds.has(safeDocId(r.id)));restoredStock=wanted.filter(r=>haveStock.has(safeDocId(r.id))).length;rejected+=wanted.length-restoredStock;}
   renderMedicines($("medicineSearch")?.value||"");
   if(navigator.onLine){ignoreSyncBackoff=true;await flushQueue();}
   const remaining=await listPendingMeta(dbRef);
   const pendingMedicineIds=new Set(remaining.filter(x=>(x.collectionName||"medicines")==="medicines").map(x=>x.targetId||x.id));
   const pendingBillIds=new Set(remaining.filter(x=>x.collectionName==="bills").map(x=>x.targetId||x.id));
   const pendingMedicines=importedMedicineIds.filter(id=>pendingMedicineIds.has(id)).length;
-  const pendingBills=importedBillIds.filter(id=>pendingBillIds.has(id)).length;
-  const pendingTotal=pendingMedicines+pendingBills;
-  const line="Import complete ("+(mode==="all"?"complete data":"medicines only")+"): "+importedMedicines+" medicines, "+backupImageCount(data.medicines)+" images, "+importedBills+" bills imported. "+(pendingTotal?pendingTotal+" record(s) pending Firebase sync.":"All imported records synced or no sync was required.")+(rejected?" "+rejected+" invalid record(s) skipped.":"");
+  const pendingBillCount=importedBillIds.filter(id=>pendingBillIds.has(id)).length;
+  const pendingTotal=pendingMedicines+pendingBillCount;
+  const line="Import complete ("+(mode==="all"?"complete data":"medicines only")+"): "+importedMedicines+" medicines, "+backupImageCount(data.medicines)+" images, "+importedBills+" bills imported"+(mode==="all"?", "+restoredStock+" stock items, "+restoredDrafts+" draft(s)":"")+". "+(pendingTotal?pendingTotal+" record(s) pending Firebase sync.":"All imported records synced or no sync was required.")+(rejected?" "+rejected+" invalid record(s) skipped.":"");
   showImportStatus(line,pendingTotal||rejected?"warning":"success");
   await updatePendingPanel();
  }catch(err){
   console.error("Backup import failed:",err);
   showImportStatus("Import failed: "+(err?.message||"Unknown error")+". Local records already written are preserved; keep this backup file.","error");
- }finally{button.disabled=false;e.target.value="";await updatePendingPanel();}
+ }finally{button.disabled=false;importLabel?.classList.remove("is-busy");e.target.value="";await updatePendingPanel();}
 };
 
 $("addCustomItemBtn").onclick=()=>openCustomItemForm();
