@@ -376,7 +376,7 @@ export function createStock(ctx){
   const todo=meds().filter(m=>!cfgOf(m.id));
   if(!todo.length){notify("All medicines are already set up.","info");return;}
   const node=el("form","stk-form");node.noValidate=true;
-  node.append(el("p","muted small-text","Type how many packs are in the counter and in the main store. Leave a row empty to skip it. Pack names are guessed; you can change them later in Settings."));
+  node.append(el("p","muted small-text","Write how many packs you have now in Counter and in Main Store. Skip medicines you don't want to track yet."));
   const rows=todo.map(m=>{
    const g=guess(m),row=el("div","stk-open-row");
    const name=el("div","stk-open-name","<b>"+esc(m.name)+"</b><small></small>");
