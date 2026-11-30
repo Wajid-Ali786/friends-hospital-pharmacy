@@ -1142,7 +1142,7 @@ async function saveCurrentBill({printAfter=false}={}){
   await localDB.put("bills",snapshot);await queueChange(snapshot.id,"set",snapshot,"bills");
   await stock.applyBillChange(snapshot.id,prevApplied,snapshot.stockApplied,"Bill "+snapshot.receiptNumber).catch(e=>console.warn("stock update",e));
   savedBills=[snapshot,...savedBills.filter(x=>x.id!==snapshot.id)].sort((a,b)=>(b.createdAtMillis||0)-(a.createdAtMillis||0));renderBillingHistory();
-  const wasEditing=!!editingBillId;editingBillId=null;editingBillCreatedAt=0;$("saveBill").textContent="Save";$("printBill").textContent="Save & Print";if(wasEditing){$("cancelBillEdit")?.remove();closeAppModal();}
+  const wasEditing=!!editingBillId;editingBillId=null;editingBillCreatedAt=0;$("saveBill").textContent="Save";$("printBill").textContent="Save & Print";if(wasEditing){$("cancelBillEdit")?.remove();setTimeout(()=>document.querySelector('.nav[data-page="history"]')?.click(),600);}
   $("billMessage").textContent="";
   if(navigator.onLine)flushQueue().then(async()=>{const stillPending=(await listPendingMeta(localDB)).some(job=>(job.collectionName||"medicines")==="bills"&&(job.targetId||job.id)===snapshot.id);if(stillPending)notify("Bill saved on this device; Firebase sync is still pending · "+snapshot.receiptNumber,"warning",4200);else notify("Bill synced successfully · "+snapshot.receiptNumber,"success",2600);}).catch(err=>{console.warn("Bill sync pending:",err);notify("Bill saved on this device; sync will retry when online","warning",4200);});
   else notify("Bill saved on this device; waiting for internet to sync","info",3600);
@@ -1201,19 +1201,28 @@ function renderBillingHistory(){
 function billEditExpiry(item){const created=Number(item?.createdAtMillis)||Date.parse(item?.createdAt)||0;return created>0?created+3600000:0;}
 function billEditAllowed(item){const expiry=billEditExpiry(item);return expiry>0&&Date.now()<expiry;}
 function beginBillEdit(item){
+ if(!editingBillId&&draftHasContent()){notify("Current bill is in progress — save or hold it first, then edit the saved bill.","warning",4800);return;}
  if(!billEditAllowed(item)){alert("This bill is locked after 1 hour.");renderBillingHistory();return;}
  editingBillId=item.id;editingBillCreatedAt=Number(item.createdAtMillis)||Date.now();
  $("patientName").value=item.patientName||"";$("tokenNumber").value=item.tokenNumber||"";$("discount").value=Number(item.discount)||0;setDiscountEditor(Number(item.discount)>0);
  bill=asArray(item.items).filter(line=>line&&typeof line==="object").map(line=>({id:line.medicineId||crypto.randomUUID(),kind:line.kind==="custom"?"custom":"medicine",name:line.name,unit:line.unit||(line.kind==="custom"?"Charge":"Piece"),qty:Number(line.quantity)||1,price:Number(line.originalUnitPrice??line.unitPrice)||0,isFixedCharge:line.kind==="custom"&&line.isFixedCharge===true,roundingAllowed:line.kind!=="custom"&&line.roundingAllowed===true,adjustment:line.kind==="custom"?0:(Number(line.lineAdjustment)||0)}));
  $("saveBill").textContent="Update";$("printBill").textContent="Update & Print";$("billMessage").textContent="";
+ showEditBanner(item);
+ renderBill();$("billMessage").textContent="";
+ document.querySelector('.nav[data-page="billing"]').click();
+ notify("Bill opened for editing — add or change medicines here","info",2600);
+}
+function showEditBanner(item){
  $("cancelBillEdit")?.remove();
- renderBill();$("billMessage").textContent="";notify("Bill opened for editing","info",2200);
- openAppModal(document.querySelector(".bill-panel"),"Edit Bill", "Update patient, items or discount.","edit");
+ const b=document.createElement("div");b.id="cancelBillEdit";b.className="edit-banner";
+ const t=document.createElement("span");t.textContent="Editing bill "+(item.receiptNumber||"");
+ const c=document.createElement("button");c.type="button";c.className="secondary";c.textContent="Cancel edit";c.onclick=cancelBillEdit;
+ b.append(t,c);document.querySelector(".bill-panel")?.prepend(b);
 }
 function cancelBillEdit(){
  editingBillId=null;editingBillCreatedAt=0;bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);
  $("saveBill").textContent="Save";$("printBill").textContent="Save & Print";$("billMessage").textContent="";
- renderBill();$("cancelBillEdit")?.remove();closeAppModal();
+ renderBill();$("cancelBillEdit")?.remove();closeAppModal();document.querySelector('.nav[data-page="history"]').click();
 }
 async function deleteSavedBill(item){
  if(!billEditAllowed(item)){alert("This bill is locked after 1 hour.");return;}
@@ -1264,7 +1273,7 @@ function showReceipt(item){
   addTotal(item.cashDirection==="collect"?"Cash to collect":item.cashDirection==="refund"?"Cash refunded":"Cash difference",item.cashAmount,"final");
   root.append(summary);const footer=document.createElement("p");footer.className="receipt-thanks";footer.textContent=item.cashDirection==="collect"?"Please collect the balance.":item.cashDirection==="refund"?"Refund paid to patient.":"Transaction settled.";root.append(footer);
   const actions=document.createElement("div");actions.className="receipt-detail-actions print-hide";
-  if(billEditAllowed(item)){const ed=document.createElement("button");ed.type="button";ed.className="primary";ed.textContent="Edit transaction";ed.onclick=()=>{closeAppModal();beginRefundEdit(item);};actions.append(ed);const del=document.createElement("button");del.type="button";del.className="danger-button";del.textContent="Delete transaction";del.onclick=async()=>{closeAppModal();await deleteSavedBill(item);};actions.append(del);}
+  if(billEditAllowed(item)){const ed=document.createElement("button");ed.type="button";ed.className="primary";ed.textContent="Edit";ed.onclick=()=>{closeAppModal();beginRefundEdit(item);};actions.append(ed);const del=document.createElement("button");del.type="button";del.className="danger-button";del.textContent="Delete";del.onclick=async()=>{closeAppModal();await deleteSavedBill(item);};actions.append(del);}
   const print=document.createElement("button");print.type="button";print.className="secondary print-hide";print.textContent="Print receipt";print.onclick=printReceipt;actions.append(print);root.append(actions);
   openAppModal(root,"Refund / Exchange "+item.receiptNumber,"Transaction details and receipt.","view");return;
  }
