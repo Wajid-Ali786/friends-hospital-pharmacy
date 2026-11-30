@@ -29,8 +29,10 @@ export function createStock(ctx){
   const per=Math.max(1,Number(line.per)||1),label=String(line.label||"unit").toLowerCase(),a=Math.abs(base),sign=base<0?"-":"";
   if(per<=1)return sign+r3(a)+" "+label;
   const b=Math.floor(a/per+1e-9),rest=r3(a-b*per);
-  return sign+b+" "+label+(rest?" + "+rest:"");
+  return b===0&&rest?sign+rest+" pcs":sign+b+" "+label+(rest?" + "+rest:"");
  }
+ const pos=v=>v<0?0:v;
+ const showStore=()=>{try{return localStorage.getItem("stkShowStore")==="1";}catch(e){return false;}};
  function statusOf(id){
   const c=cfgOf(id);if(!c)return {key:"none",text:"Not set"};
   let out=false,low=false,refill=false;
@@ -159,7 +161,8 @@ export function createStock(ctx){
   const sum=$("stockSummary");
   if(sum){sum.innerHTML="";[["cube","tracked",rows.filter(r=>r.c).length+" / "+rows.length,"Tracked","all"],["warn","low",count("low"),"Low Stock","low"],["alert","out",count("out"),"Out of Stock","out"],["refresh","refill",count("refill"),"Refill","refill"]].forEach(([ic,cls,v,t,f])=>{const b=el("button","stk-tile "+cls+(filter===f&&f!=="all"?" active":""),"<span class='stk-tile-ic'>"+svg(ic)+"</span><span class='stk-tile-txt'><strong>"+esc(v)+"</strong><small>"+esc(t)+"</small></span>");b.type="button";b.onclick=()=>{filter=filter===f?"all":f;render();};sum.append(b);});}
   document.querySelectorAll("#stockFilters .stk-chip").forEach(b=>b.classList.toggle("active",b.dataset.f===filter));
-  const q=term.trim().toLowerCase();
+  const tg=$("stockShowStore");if(tg){tg.checked=showStore();tg.onchange=()=>{try{localStorage.setItem("stkShowStore",tg.checked?"1":"0");}catch(e){}render();};}
+ const q=term.trim().toLowerCase();
   const shown=rows.filter(r=>(!q||String(r.m.name).toLowerCase().includes(q)||(r.m.tags||[]).some(t=>String(t).toLowerCase().includes(q)))&&(filter==="all"||(filter==="none"?!r.c:filter==="tracked"?!!r.c:r.s.key===filter)));
   list.replaceChildren();
   if(!shown.length){list.append(el("p","stk-empty",all.length?"No medicines match this filter.":"Add medicines first."));return;}
@@ -172,8 +175,10 @@ export function createStock(ctx){
    if(!r.c)body.append(el("div","stk-none","Tap to set up stock"));
    else{
     const main=saleLine(r.c),b=balance(r.m.id,main.id),neg=v=>v<0?" neg":"";
-    body.append(el("div","stk-row"+neg(b.c),svg("counter")+"<span>Counter: <b>"+esc(fmt(b.c,main))+"</b></span>"),el("div","stk-row"+neg(b.g),svg("store")+"<span>Main Store: <b>"+esc(fmt(b.g,main))+"</b></span>"),el("div","stk-row total",svg("total")+"<span>Total: <b>"+esc(fmt(b.c+b.g,main))+"</b></span>"));
-    for(const l of r.c.lines){if(l.id===main.id)continue;const x=balance(r.m.id,l.id);body.append(el("div","stk-extra",esc(l.label)+": Counter "+esc(fmt(x.c,l))+" · Main Store "+esc(fmt(x.g,l))));}
+    body.append(el("div","stk-row",svg("counter")+"<span>Counter: <b>"+esc(fmt(pos(b.c),main))+"</b></span>"));
+    if(b.c<0)body.append(el("div","stk-short",svg("warn")+"<span>Sold "+esc(fmt(-b.c,main))+" more than counted — fix count</span>"));
+    if(showStore())body.append(el("div","stk-row",svg("store")+"<span>Main Store: <b>"+esc(fmt(pos(b.g),main))+"</b></span>"),el("div","stk-row total",svg("total")+"<span>Total: <b>"+esc(fmt(pos(b.c)+pos(b.g),main))+"</b></span>"));
+    for(const l of r.c.lines){if(l.id===main.id)continue;const x=balance(r.m.id,l.id);body.append(el("div","stk-extra",esc(l.label)+": "+esc(fmt(pos(x.c),l))+(showStore()?" · Store "+esc(fmt(pos(x.g),l)):"")));}
    }
    const btn=el("button","stk-view",(r.c?"View Details":"Set Up")+" "+svg("arrow"));btn.type="button";body.append(btn);
    card.append(body);
@@ -188,7 +193,8 @@ export function createStock(ctx){
   if(!c)return box;
   for(const l of c.lines){const b=balance(medId,l.id);const r=el("div","stk-statbox");
    if(c.lines.length>1)r.append(el("div","stk-line",esc(l.label)));
-   r.append(el("div","stk-stat",svg("counter","green")+"<span><small>Counter</small><b>"+esc(fmt(b.c,l))+"</b></span>"),el("div","stk-stat",svg("store","green")+"<span><small>Main Store</small><b>"+esc(fmt(b.g,l))+"</b></span>"),el("div","stk-total","Total: <b>"+esc(fmt(b.c+b.g,l))+"</b>"));
+   r.append(el("div","stk-stat",svg("counter","green")+"<span><small>Counter</small><b>"+esc(fmt(pos(b.c),l))+"</b></span>"),el("div","stk-stat",svg("store","green")+"<span><small>Main Store</small><b>"+esc(fmt(pos(b.g),l))+"</b></span>"),el("div","stk-total","Total: <b>"+esc(fmt(pos(b.c)+pos(b.g),l))+"</b>"));
+   if(b.c<0)r.append(el("div","stk-short",svg("warn")+"<span>Sold "+esc(fmt(-b.c,l))+" more than counted. Use Correct Count.</span>"));
    box.append(r);}
   return box;
  }
@@ -284,26 +290,26 @@ export function createStock(ctx){
   const lines=(c?c.lines:[{id:"main",label:g.unit,per:g.per}]).map(l=>({...l}));
   let sale=c?c.saleLine:lines[0].id;
   const node=el("form","stk-form");node.noValidate=true;
-  node.append(el("p","muted small-text","Stock is kept in the pack unit (Box, Bottle…). “Items per pack” = how many <b>"+esc(m.unit||"units")+"</b> (as sold in billing) are in one pack. Use 1 if billing already sells the whole pack. Add a second pack only if the same medicine comes in two sizes."));
+  node.append(el("p","stk-help","Example: 1 Box has 10 strips → Pack = Box, Pieces in 1 pack = 10. If you sell the whole box, put 1."));
   const holder=el("div","stk-lines");node.append(holder);
   const draw=()=>{
    holder.replaceChildren();
    lines.forEach((l,i)=>{
     const row=el("div","stk-line-row");
-    const name=document.createElement("input");name.value=l.label;name.placeholder="Pack name (Box, Bottle…)";name.setAttribute("aria-label","Pack name");name.setAttribute("list","stkUnits");name.oninput=()=>{l.label=name.value;};
+    const name=document.createElement("input");name.value=l.label;name.placeholder="Box, Bottle…";name.setAttribute("aria-label","Pack name");name.setAttribute("list","stkUnits");name.oninput=()=>{l.label=name.value;};
     const per=document.createElement("input");per.type="number";per.min="1";per.step="any";per.inputMode="decimal";per.value=String(l.per);per.setAttribute("aria-label","Items per pack");per.oninput=()=>{l.per=Math.max(1,Number(per.value)||1);};
-    const f1=el("label","stk-field","<span>Pack</span>");f1.append(name);const f2=el("label","stk-field","<span>Items per pack</span>");f2.append(per);
+    const f1=el("label","stk-field","<span>Pack</span>");f1.append(name);const f2=el("label","stk-field","<span>Pieces in 1 pack</span>");f2.append(per);
     row.append(f1,f2);
-    if(lines.length>1){const rm=el("button","stk-x","×");rm.type="button";rm.setAttribute("aria-label","Remove pack");rm.onclick=()=>{lines.splice(i,1);if(sale===l.id)sale=lines[0].id;draw();};row.append(rm);const rd=el("label","stk-radio","<input type='radio' name='saleLine'"+(sale===l.id?" checked":"")+"> Sold from this pack");rd.querySelector("input").onchange=()=>{sale=l.id;};row.append(rd);}
+    if(lines.length>1){const rm=el("button","stk-x","×");rm.type="button";rm.setAttribute("aria-label","Remove pack");rm.onclick=()=>{lines.splice(i,1);if(sale===l.id)sale=lines[0].id;draw();};row.append(rm);const rd=el("label","stk-radio","<input type='radio' name='saleLine'"+(sale===l.id?" checked":"")+"> Bills sell from this pack");rd.querySelector("input").onchange=()=>{sale=l.id;};row.append(rd);}
     holder.append(row);
    });
   };
   draw();
   const dl=document.createElement("datalist");dl.id="stkUnits";["Box","Bottle","Strip","Vial","Piece","Pack","Tube","Sachet"].forEach(u=>{const o=document.createElement("option");o.value=u;dl.append(o);});node.append(dl);
-  const add=el("button","secondary stk-wide","+ Add another pack size");add.type="button";add.onclick=()=>{if(lines.length>=4)return;lines.push({id:"p"+Date.now().toString(36),label:"Box",per:g.per});draw();};node.append(add);
-  const low=el("label","stk-field","<span>Low-stock alert (packs, total)</span>"),li=document.createElement("input");li.type="number";li.min="0";li.step="any";li.inputMode="decimal";li.value=String(c?.low??0);li.setAttribute("aria-label","Low stock alert");low.append(li);node.append(low);
+  const add=el("button","secondary stk-wide","+ Same medicine in another pack size");add.type="button";add.onclick=()=>{if(lines.length>=4)return;lines.push({id:"p"+Date.now().toString(36),label:"Box",per:g.per});draw();};node.append(add);
+  const low=el("label","stk-field","<span>Tell me when stock is below (packs)</span>"),li=document.createElement("input");li.type="number";li.min="0";li.step="any";li.inputMode="decimal";li.value=String(c?.low??0);li.setAttribute("aria-label","Low stock alert");low.append(li);node.append(low);
   let opening=null;
-  if(!c){node.append(el("h4","stk-sub","Opening stock (packs)"));const row=el("div","stk-qty");const mkIn=(lab,n)=>{const w=el("label","stk-field","<span>"+lab+"</span>"),inp=document.createElement("input");inp.type="number";inp.min="0";inp.step="any";inp.inputMode="decimal";inp.placeholder="0";inp.name=n;inp.setAttribute("aria-label",lab);w.append(inp);row.append(w);return inp;};opening={ai:mkIn("Counter now","openCounter"),bi:mkIn("Main Store now","openMain Store")};node.append(row);}
+  if(!c){node.append(el("h4","stk-sub","How much is there now? (packs)"));const row=el("div","stk-qty");const mkIn=(lab,n)=>{const w=el("label","stk-field","<span>"+lab+"</span>"),inp=document.createElement("input");inp.type="number";inp.min="0";inp.step="any";inp.inputMode="decimal";inp.placeholder="0";inp.name=n;inp.setAttribute("aria-label",lab);w.append(inp);row.append(w);return inp;};opening={ai:mkIn("Counter now","openCounter"),bi:mkIn("Main Store now","openMain Store")};node.append(row);}
   const act=el("div","stk-buttons");const cancel=el("button","secondary","Cancel");cancel.type="button";cancel.onclick=()=>closeAppModal();const save=el("button","primary",c?"Save setup":"Start tracking");save.type="submit";act.append(cancel,save);node.append(act);
   node.onsubmit=async e=>{
    e.preventDefault();
