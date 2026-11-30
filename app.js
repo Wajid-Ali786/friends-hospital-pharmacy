@@ -62,14 +62,14 @@ function openAppModal(node,title,subtitle="",kind="content"){
  modalNode=node;modalKind=kind;modalPlaceholder=document.createComment("modal-origin");
  if(node.parentNode)node.parentNode.insertBefore(modalPlaceholder,node);else modalPlaceholder=null;
  $("appModalTitle").textContent=title;$("appModalSubtitle").textContent=subtitle;
- $("appModalDialog")?.classList.toggle("confirm-mode",kind==="confirm");$("appModalDialog")?.classList.toggle("bill-edit-mode",kind==="edit");
+ $("appModalDialog")?.classList.toggle("confirm-mode",kind==="confirm");$("appModalDialog")?.classList.toggle("bill-edit-mode",kind==="edit");$("appModalDialog")?.classList.toggle("stock-mode",kind==="stock");
  $("appModalBody").replaceChildren(node);$("appModal").classList.remove("hidden");
  document.body.classList.add("modal-open");
 }
 function closeAppModal(){
  if(modalNode&&modalPlaceholder?.parentNode){modalPlaceholder.parentNode.insertBefore(modalNode,modalPlaceholder);modalPlaceholder.remove();}
  if(modalNode&&modalKind==="view")modalNode.classList.add("hidden");
- $("appModal").classList.add("hidden");$("appModalDialog")?.classList.remove("confirm-mode","bill-edit-mode");$("appModalBody").replaceChildren();
+ $("appModal").classList.add("hidden");$("appModalDialog")?.classList.remove("confirm-mode","bill-edit-mode","stock-mode");$("appModalBody").replaceChildren();
  document.body.classList.remove("modal-open");modalNode=null;modalPlaceholder=null;modalKind="";
 }
 function busyStart(btn,label){
