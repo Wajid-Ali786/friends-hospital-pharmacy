@@ -537,6 +537,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
  .print-receipt-body svg,.print-receipt-body img{display:none!important}
 }
 @media print{.print-receipt-body .receipt-patient,.print-receipt-body .receipt-meta strong{border:0!important;padding:0!important;font-size:12px}}
+@media print{
+ .print-receipt-body .receipt-line{padding:3px 0!important;align-items:center!important;border-bottom:1px dotted #999!important;line-height:1.3}
+ .print-receipt-body .receipt-head{border-bottom:1px solid #000!important}
+ .print-receipt-body .receipt-line:last-child{border-bottom:0!important}
+ .print-receipt-body .receipt-meta{margin-bottom:6px!important}.print-receipt-body .receipt-patient{font-size:12px}
+ .print-receipt-body .receipt-summary{margin-top:6px!important}.print-receipt-body .receipt-thanks{margin-top:10px!important;padding-bottom:6mm}
+}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
