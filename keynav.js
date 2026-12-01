@@ -63,6 +63,34 @@ function spatial(from, dir, scope) {
   return best;
 }
 
+
+// true when the focused control needs this arrow for itself
+function arrowIsNative(t, dir, shift) {
+  const horiz = dir === "Left" || dir === "Right";
+  if (t instanceof HTMLSelectElement) return !horiz;                 // Up/Down change the option
+  if (t instanceof HTMLInputElement) {
+    if (["radio", "range", "date", "time", "datetime-local", "month", "week", "color"].includes(t.type)) return true;
+    if (t.type === "number") return shift && !horiz;                 // Shift+Up/Down steps the number
+    if (TEXTY.has(t.type)) {
+      if (!horiz) return false;                                      // Up/Down always move between fields
+      const s = t.selectionStart, en = t.selectionEnd, len = t.value.length;
+      if (s == null) return false;
+      if (s !== en) return !(s === 0 && en === len);                  // part selected: arrows collapse it; fully selected: move on
+      return dir === "Left" ? s > 0 : s < len;                         // only keep the arrow while the caret can still move
+    }
+    return false;
+  }
+  if (t instanceof HTMLTextAreaElement) {
+    const s = t.selectionStart, en = t.selectionEnd, v = t.value;
+    if (s !== en) return true;
+    if (dir === "Left") return s > 0;
+    if (dir === "Right") return s < v.length;
+    if (dir === "Up") return v.lastIndexOf("\n", s - 1) >= 0 && s > 0 && v.slice(0, s).includes("\n");
+    return v.indexOf("\n", s) >= 0;
+  }
+  return false;
+}
+
 function goPage(name, focusInitial = true) {
   const nav = document.querySelector('.nav[data-page="' + name + '"]');
   if (!nav) return;
@@ -147,15 +175,8 @@ document.addEventListener("keydown", e => {
     return;
   }
 
-  // ---- controls that need the arrows themselves
-  if (t instanceof HTMLSelectElement) return;
-  if (t instanceof HTMLTextAreaElement) return;
-  if (t instanceof HTMLInputElement) {
-    if (t.type === "radio") return;
-    if (t.type === "range") return;
-    if (t.type === "number") { if (dir === "Up" || dir === "Down") return; /* native stepping */ if (dir === "Left" || dir === "Right") return; }
-    if (TEXTY.has(t.type)) { if (dir === "Left" || dir === "Right") return; /* cursor */ }
-  }
+  // ---- controls that really need the arrow (decided by caret position, so you never get "stuck")
+  if (arrowIsNative(t, dir, e.shiftKey)) return;
   if (t.isContentEditable) return;
   if (t.getAttribute?.("role") === "listbox" || t.getAttribute?.("role") === "tablist") return;
 
@@ -164,7 +185,7 @@ document.addEventListener("keydown", e => {
   if (!scope || !scope.contains(t)) return;
   const next = spatial(t, dir, scope);
   if (next) { e.preventDefault(); focusEl(next, isTyping(next) || (next instanceof HTMLInputElement && next.type === "number")); return; }
-  if (dir === "Left" && !modal && !isTyping(t)) { e.preventDefault(); focusSidebar(); }
+  if (dir === "Left" && !modal) { e.preventDefault(); focusSidebar(); }
   else if (dir === "Up" || dir === "Down") { if (!(t instanceof HTMLInputElement)) return; /* let the page scroll */ }
 });
 

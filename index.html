@@ -499,11 +499,12 @@ body.kb-open #appView .main{padding-bottom:40vh!important}
 .stk-open-name small{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}.stk-open-name small input{width:64px!important;min-height:32px!important;padding:2px 8px!important;font-size:14px}
 .stk-open-row>input{min-height:42px}
 .stk-form>.stk-open-row+.stk-open-row{margin-top:0}
-/* v123 keyboard focus + help */
-:focus-visible{outline:3px solid #1f6fe0!important;outline-offset:2px!important;border-radius:8px}
-.sidebar .nav:focus-visible{outline:3px solid #ffd166!important;outline-offset:-3px!important}
-input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:0!important}
+/* v124 keyboard focus (soft, matches site green) */
+:focus-visible{outline:2px solid rgba(46,138,92,.75)!important;outline-offset:2px!important}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!important}
+.sidebar .nav:focus-visible{outline:2px solid rgba(255,255,255,.85)!important;outline-offset:-4px!important;background-color:rgba(255,255,255,.12)}
 [data-kn=card]:focus-visible{outline-offset:-3px!important}
+.stk-card:focus-within{border-color:#8fb8a4}
 .kb-help{margin-top:16px;border:1px solid #dfe7e1;border-radius:14px;background:#fff;padding:4px 16px}
 .kb-help summary{cursor:pointer;font-weight:700;padding:12px 0;font-size:16px}
 .kb-grid{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;padding:4px 0 14px;align-items:center;font-size:14px}
@@ -584,7 +585,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:0
 
   </div>
   <script type="module" src="./app.js"></script>
-  <script type="module" src="./keynav.js?v=1"></script>
+  <script type="module" src="./keynav.js?v=2"></script>
 <button id="billTotalBar" type="button" aria-label="Go to bill total"><span id="billTotalBarCount">0 items</span><span id="billTotalBarAmt">Rs. 0</span></button>
 <script>
 // Self-heal: if the app script failed to start (e.g. stale cached files after an update), clear caches once and reload.
