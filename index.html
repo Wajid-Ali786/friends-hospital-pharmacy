@@ -514,10 +514,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
 /* v125 receipt printing: only the receipt, compact, fits roll (80mm) or A4 */
 #printSheet{display:none}
 @media print{
- @page{size:auto;margin:4mm}
+ @page{size:auto;margin:0}
  html,body{background:#fff!important;height:auto!important;overflow:visible!important}
  body.print-receipt>*:not(#printSheet){display:none!important}
- body.print-receipt #printSheet{display:block!important;width:100%;max-width:84mm;margin:0 auto;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif}
+ body.print-receipt #printSheet{display:block!important;box-sizing:border-box;width:100%;max-width:84mm;margin:0 auto;padding:4mm;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif}
  .print-receipt-body{display:block!important;position:static!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important;max-height:none!important;overflow:visible!important}
  .print-receipt-body *{color:#000!important;background:transparent!important;box-shadow:none!important;border-color:#000!important;max-width:100%!important;overflow:visible!important;text-shadow:none!important}
  .print-receipt-body .receipt-brand{text-align:center;display:block;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:4px}
