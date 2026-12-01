@@ -510,6 +510,33 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
 .kb-grid{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;padding:4px 0 14px;align-items:center;font-size:14px}
 .kb-grid kbd{font:600 13px/1 ui-monospace,Consolas,monospace;background:#eef2f7;border:1px solid #cfd8e6;border-bottom-width:2px;border-radius:8px;padding:6px 9px;white-space:nowrap}
 @media(max-width:560px){.kb-grid{grid-template-columns:1fr}.kb-help{display:none}}
+
+/* v125 receipt printing: only the receipt, compact, fits roll (80mm) or A4 */
+#printSheet{display:none}
+@media print{
+ @page{size:auto;margin:4mm}
+ html,body{background:#fff!important;height:auto!important;overflow:visible!important}
+ body.print-receipt>*:not(#printSheet){display:none!important}
+ body.print-receipt #printSheet{display:block!important;width:100%;max-width:84mm;margin:0 auto;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif}
+ .print-receipt-body{display:block!important;position:static!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important;max-height:none!important;overflow:visible!important}
+ .print-receipt-body *{color:#000!important;background:transparent!important;box-shadow:none!important;border-color:#000!important;max-width:100%!important;overflow:visible!important;text-shadow:none!important}
+ .print-receipt-body .receipt-brand{text-align:center;display:block;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:4px}
+ .print-receipt-body .receipt-brand b{display:block;font-size:14px;letter-spacing:.3px}.print-receipt-body .receipt-brand small{font-size:10px;letter-spacing:1px}
+ .print-receipt-body h3{margin:2px 0 4px;font-size:13px;text-align:center}
+ .print-receipt-body h4{margin:6px 0 2px;font-size:12px}
+ .print-receipt-body .receipt-meta{display:block;margin:0 0 4px;font-size:11px}.print-receipt-body .receipt-meta strong,.print-receipt-body .receipt-meta span{display:block}
+ .print-receipt-body .receipt-lines{display:block;border-top:1px solid #000;border-bottom:1px solid #000;margin:4px 0}
+ .print-receipt-body .receipt-line{display:grid!important;grid-template-columns:16px minmax(0,1fr) auto 52px;column-gap:6px;padding:2px 0;font-size:11px;align-items:start;border:0!important;page-break-inside:avoid;break-inside:avoid}
+ .print-receipt-body .receipt-head{font-weight:700;border-bottom:1px solid #000!important;margin-bottom:2px}
+ .print-receipt-body .receipt-line span{overflow-wrap:anywhere;word-break:break-word}.print-receipt-body .receipt-line b,.print-receipt-body .receipt-line>:last-child{text-align:right;white-space:nowrap}
+ .print-receipt-body .receipt-number{display:none!important}
+ .print-receipt-body .receipt-summary{display:block;margin-top:4px;font-size:12px}
+ .print-receipt-body .receipt-summary-row{display:flex!important;justify-content:space-between;gap:8px;padding:1px 0}
+ .print-receipt-body .receipt-summary-row.final{font-weight:700;font-size:13px;border-top:1px solid #000;margin-top:3px;padding-top:3px}
+ .print-receipt-body .receipt-thanks{text-align:center;margin:8px 0 0;font-size:11px}
+ .print-receipt-body svg,.print-receipt-body img{display:none!important}
+}
+@media print{.print-receipt-body .receipt-patient,.print-receipt-body .receipt-meta strong{border:0!important;padding:0!important;font-size:12px}}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">

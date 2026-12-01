@@ -1240,18 +1240,15 @@ async function deleteSavedBill(item){
 }
 function printReceipt(){
  const root=$("receiptDetail");if(!root)return;
- notify("Preparing receipt for printing","info",2400);
- root.classList.add("printing-receipt");
- const history=$("historyPage");history.classList.remove("hidden");
+ let sheet=$("printSheet");if(!sheet){sheet=document.createElement("div");sheet.id="printSheet";document.body.append(sheet);}
+ const copy=root.cloneNode(true);copy.removeAttribute("id");copy.className="print-receipt-body";
+ copy.querySelectorAll(".print-hide,button").forEach(n=>n.remove());
+ sheet.replaceChildren(copy);
+ document.body.classList.add("print-receipt");
  let cleaned=false;
- const cleanup=()=>{
-  if(cleaned)return;cleaned=true;
-  root.classList.remove("printing-receipt");
-  if(!document.querySelector(".nav[data-page='history'].active"))history.classList.add("hidden");
-  window.removeEventListener("afterprint",cleanup);
- };
- window.addEventListener("afterprint",cleanup,{once:true});
- window.print();
+ const cleanup=()=>{if(cleaned)return;cleaned=true;document.body.classList.remove("print-receipt");sheet.replaceChildren();window.removeEventListener("afterprint",cleanup);};
+ window.addEventListener("afterprint",cleanup);
+ setTimeout(()=>{window.print();setTimeout(cleanup,1500);},60);
 }
 function showReceipt(item){
  const root=$("receiptDetail");if(!root)return;
