@@ -1,0 +1,238 @@
+// Context-aware keyboard navigation. Arrows only act when the focused control does not need them
+// (typing, number stepping, select, search-result lists keep their native behaviour).
+const $ = id => document.getElementById(id);
+const PAGES = [
+  ["billing", "KeyB", "B", "billSearch"],
+  ["medicines", "KeyM", "M", "medicineSearch"],
+  ["stock", "KeyS", "S", "stockSearch"],
+  ["history", "KeyH", "H", "historySearch"],
+  ["refund", "KeyR", "R", "refundReturnSearch"],
+  ["settings", "KeyE", "E", null]
+];
+const FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],summary';
+const TEXTY = new Set(["text", "search", "tel", "email", "url", "password", "date", "time", "datetime-local", "month", "week", ""]);
+
+const visible = el => {
+  if (!el || el.disabled || el.hidden || el.getAttribute("aria-hidden") === "true") return false;
+  if (el.tabIndex < 0 && !el.matches("input,button,select,textarea,a")) return false;
+  if (el.getAttribute("tabindex") === "-1") return false;
+  if (el.type === "hidden") return false;
+  if (!el.getClientRects().length) return false;
+  const cs = getComputedStyle(el);
+  return cs.visibility !== "hidden" && cs.display !== "none";
+};
+const appVisible = () => { const v = $("appView"); return !v || !v.classList.contains("hidden"); };
+const modalRoot = () => {
+  for (const id of ["appModal", "statementModal"]) { const m = $(id); if (m && !m.classList.contains("hidden") && m.getClientRects().length) return m; }
+  return null;
+};
+const activePage = () => document.querySelector(".page:not(.hidden)");
+const sideNavs = () => {
+  const order = PAGES.map(p => p[0]);
+  return [...document.querySelectorAll(".nav[data-page]")].filter(b => b.getClientRects().length && getComputedStyle(b).visibility !== "hidden")
+    .sort((a, b) => order.indexOf(a.dataset.page) - order.indexOf(b.dataset.page));
+};
+const scopeEls = root => [...root.querySelectorAll(FOCUSABLE)].filter(visible);
+const isTextual = el => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && TEXTY.has(el.type));
+const isTyping = el => isTextual(el) || el?.isContentEditable;
+
+function focusEl(el, select) {
+  if (!el) return false;
+  el.focus({ preventScroll: false });
+  try { el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch { /* ignore */ }
+  if (select && el instanceof HTMLInputElement && (TEXTY.has(el.type) || el.type === "number")) { try { el.select(); } catch { /* ignore */ } }
+  return document.activeElement === el;
+}
+
+// nearest visible control in a direction, by geometry
+function spatial(from, dir, scope) {
+  const r = from.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let best = null, bestScore = Infinity;
+  for (const c of scopeEls(scope)) {
+    if (c === from || from.contains(c) || c.contains(from)) continue;
+    if (c.matches("#appModalClose,#statementClose,.app-modal-close")) continue;
+    const b = c.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    let main, cross, overlap;
+    if (dir === "Down") { main = b.top - r.bottom + 1; if (y <= cy) continue; main = Math.max(0, main); cross = Math.abs(x - cx); overlap = Math.min(r.right, b.right) - Math.max(r.left, b.left) > 0; }
+    else if (dir === "Up") { main = r.top - b.bottom + 1; if (y >= cy) continue; main = Math.max(0, main); cross = Math.abs(x - cx); overlap = Math.min(r.right, b.right) - Math.max(r.left, b.left) > 0; }
+    else if (dir === "Right") { main = b.left - r.right + 1; if (x <= cx) continue; main = Math.max(0, main); cross = Math.abs(y - cy); overlap = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 0; }
+    else { main = r.left - b.right + 1; if (x >= cx) continue; main = Math.max(0, main); cross = Math.abs(y - cy); overlap = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 0; }
+    const score = main + cross * (overlap ? 0.5 : 3) + (overlap ? 0 : 200);
+    if (score < bestScore) { bestScore = score; best = c; }
+  }
+  return best;
+}
+
+function goPage(name, focusInitial = true) {
+  const nav = document.querySelector('.nav[data-page="' + name + '"]');
+  if (!nav) return;
+  nav.click();
+  if (!focusInitial) return;
+  setTimeout(() => { const page = $(name + "Page"); focusFirst(page, PAGES.find(p => p[0] === name)?.[3]); }, 120);
+}
+function focusFirst(page, preferredId) {
+  if (!page) return false;
+  const pref = preferredId && $(preferredId);
+  if (pref && visible(pref)) return focusEl(pref);
+  const first = scopeEls(page).find(x => !x.closest(".hidden"));
+  return focusEl(first);
+}
+function focusSidebar() {
+  const navs = sideNavs();
+  const act = navs.find(b => b.classList.contains("active")) || navs[0];
+  return focusEl(act);
+}
+
+let modalAtKeyDown = false;
+document.addEventListener("keydown", () => { modalAtKeyDown = !!modalRoot(); }, true);
+document.addEventListener("keydown", e => {
+  if (!appVisible()) return;
+  const t = e.target instanceof Element ? e.target : document.body;
+
+  // ---- global shortcuts: Ctrl+Alt+letter (matched by physical key so layouts do not matter)
+  if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey) {
+    const p = PAGES.find(x => x[1] === e.code);
+    if (p) { e.preventDefault(); if (!modalRoot()) goPage(p[0]); return; }
+  }
+  if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+
+  const modal = modalRoot();
+  const key = e.key;
+
+  // ---- Tab stays inside an open dialog
+  if (key === "Tab" && modal) {
+    const els = scopeEls(modal);
+    if (!els.length) { e.preventDefault(); return; }
+    const first = els[0], last = els[els.length - 1];
+    if (!modal.contains(t)) { e.preventDefault(); focusEl(e.shiftKey ? last : first); }
+    else if (e.shiftKey && t === first) { e.preventDefault(); focusEl(last); }
+    else if (!e.shiftKey && t === last) { e.preventDefault(); focusEl(first); }
+    return;
+  }
+
+  // ---- Enter moves to the next field inside forms (last field keeps native submit)
+  if (key === "Enter" && !e.shiftKey && t instanceof HTMLInputElement && !["submit", "button", "checkbox", "radio", "search"].includes(t.type) && t.type !== "file") {
+    const scope = t.closest("form") || (modal && modal.contains(t) ? modal : null);
+    if (scope && !t.matches("[data-enter-native]")) {
+      const fields = scopeEls(scope).filter(x => x.matches("input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=file]),select"));
+      const i = fields.indexOf(t);
+      if (i > -1 && i < fields.length - 1) { e.preventDefault(); focusEl(fields[i + 1], true); return; }
+    }
+    return;
+  }
+
+  // ---- Space/Enter on focusable non-button "cards"
+  if ((key === "Enter" || key === " ") && t instanceof HTMLElement && t.dataset.kn === "card" && e.target === t) { e.preventDefault(); t.click(); return; }
+
+  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) {
+    // Esc: leave the page content and return to the sidebar (dialogs close themselves)
+    if (key === "Escape" && !modal && !modalAtKeyDown && !(t instanceof HTMLInputElement && t.value && t.type === "search")) {
+      if (t.closest(".sidebar")) return;
+      if (focusSidebar()) e.preventDefault();
+    }
+    return;
+  }
+  const dir = key.slice(5);
+
+  // ---- sidebar
+  const navBtn = t.closest?.(".nav[data-page]");
+  if (navBtn && !modal) {
+    if (dir === "Up" || dir === "Down") {
+      const navs = sideNavs(), i = navs.indexOf(navBtn), n = navs[i + (dir === "Down" ? 1 : -1)];
+      if (n) { e.preventDefault(); n.click(); focusEl(n); }
+      else e.preventDefault();
+      return;
+    }
+    if (dir === "Right") { e.preventDefault(); focusFirst(activePage(), PAGES.find(p => p[0] === navBtn.dataset.page)?.[3]); return; }
+    return;
+  }
+
+  // ---- controls that need the arrows themselves
+  if (t instanceof HTMLSelectElement) return;
+  if (t instanceof HTMLTextAreaElement) return;
+  if (t instanceof HTMLInputElement) {
+    if (t.type === "radio") return;
+    if (t.type === "range") return;
+    if (t.type === "number") { if (dir === "Up" || dir === "Down") return; /* native stepping */ if (dir === "Left" || dir === "Right") return; }
+    if (TEXTY.has(t.type)) { if (dir === "Left" || dir === "Right") return; /* cursor */ }
+  }
+  if (t.isContentEditable) return;
+  if (t.getAttribute?.("role") === "listbox" || t.getAttribute?.("role") === "tablist") return;
+
+  // ---- spatial move between visible controls
+  const scope = modal || activePage();
+  if (!scope || !scope.contains(t)) return;
+  const next = spatial(t, dir, scope);
+  if (next) { e.preventDefault(); focusEl(next, isTyping(next) || (next instanceof HTMLInputElement && next.type === "number")); return; }
+  if (dir === "Left" && !modal && !isTyping(t)) { e.preventDefault(); focusSidebar(); }
+  else if (dir === "Up" || dir === "Down") { if (!(t instanceof HTMLInputElement)) return; /* let the page scroll */ }
+});
+
+// ---- remember opener and restore focus after a dialog closes; focus the first control when none is focused
+let opener = null, wasOpen = false, openerSig = null;
+function onModalChange() {
+  const m = modalRoot();
+  if (m && !wasOpen) {
+    wasOpen = true;
+    const a = document.activeElement;
+    opener = a && a !== document.body && !m.contains(a) ? a : opener;
+    if (opener) { const c = opener.closest(".stk-card,.history-row,.med-card,.medicine-card,tr,li"); openerSig = { text: (opener.textContent || "").trim(), ctx: (c?.querySelector("b,strong,h4")?.textContent || "").trim(), id: opener.id }; }
+    setTimeout(() => {
+      const root = modalRoot();
+      if (!root || root.contains(document.activeElement)) return;
+      const els = scopeEls(root).filter(x => !x.matches(".app-modal-close,#appModalClose,#statementClose"));
+      const safe = root.querySelector("#appModalDialog.confirm-mode") ? els.find(x => /cancel|no|back/i.test(x.textContent)) : null;
+      focusEl(safe || els.find(x => isTyping(x)) || els[0] || scopeEls(root)[0]);
+    }, 120);
+  } else if (!m && wasOpen) {
+    wasOpen = false;
+    const o = opener; opener = null;
+    setTimeout(() => {
+      if (modalRoot()) return;
+      const a = document.activeElement;
+      if (a && a !== document.body && !a.matches("body") && a.isConnected && visible(a) && !a.closest(".app-modal")) return;
+      if (o && o.isConnected && visible(o)) { focusEl(o); return; }
+      const sig = openerSig; if (!sig) return;
+      const pg = activePage(); if (!pg) return;
+      const cands = scopeEls(pg);
+      const hit = (sig.id && cands.find(x => x.id === sig.id)) ||
+        cands.find(x => { const c = x.closest(".stk-card,.history-row,.med-card,.medicine-card,tr,li"); return (x.textContent || "").trim() === sig.text && (c?.querySelector("b,strong,h4")?.textContent || "").trim() === sig.ctx; }) ||
+        cands.find(x => x.dataset.kn === "card" && (x.textContent || "").includes(sig.ctx));
+      if (hit) focusEl(hit);
+    }, 60);
+  }
+}
+new MutationObserver(onModalChange).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
+
+// ---- make click-only cards reachable from the keyboard
+const CARD_SELECTOR = ".history-row,.history-item,.med-card,.medicine-card,.receipt-card,.pending-card,.held-card,.stk-move[data-open],[data-kn-card]";
+let enhanceTimer = 0;
+function enhance() {
+  enhanceTimer = 0;
+  for (const el of document.querySelectorAll(CARD_SELECTOR)) {
+    if (el.matches("button,a,input,select,textarea") || el.hasAttribute("tabindex") || el.querySelector("button.stk-view")) continue;
+    el.tabIndex = 0; el.setAttribute("role", "button"); el.dataset.kn = "card";
+  }
+}
+new MutationObserver(() => { if (!enhanceTimer) enhanceTimer = setTimeout(enhance, 80); }).observe(document.body, { childList: true, subtree: true });
+enhance();
+
+// ---- help guide in Settings
+function addHelp() {
+  const panel = document.querySelector("#settingsPage .panel");
+  if (!panel || $("keyboardHelp")) return;
+  const d = document.createElement("details"); d.id = "keyboardHelp"; d.className = "kb-help";
+  const rows = [
+    ["Ctrl + Alt + B", "Billing"], ["Ctrl + Alt + M", "Medicines"], ["Ctrl + Alt + S", "Stock"],
+    ["Ctrl + Alt + H", "History"], ["Ctrl + Alt + R", "Refund"], ["Ctrl + Alt + E", "Settings"],
+    ["↑ ↓ (side menu)", "Previous / next section"], ["→ (side menu)", "Go into the page"],
+    ["← / Esc", "Back to the side menu"], ["↑ ↓ ← →", "Move between buttons and cards"],
+    ["↑ ↓ in search", "Choose a medicine from the list"], ["Enter", "Select / next field / Save"],
+    ["Tab / Shift + Tab", "Next / previous control"], ["Esc (in a window)", "Close it"]
+  ];
+  d.innerHTML = "<summary>Keyboard shortcuts</summary><div class='kb-grid'>" + rows.map(r => "<kbd>" + r[0] + "</kbd><span>" + r[1] + "</span>").join("") + "</div>";
+  panel.append(d);
+}
+addHelp();
+const helpObs = new MutationObserver(() => { addHelp(); if ($("keyboardHelp")) helpObs.disconnect(); });
+if (!$("keyboardHelp")) helpObs.observe(document.body, { childList: true, subtree: true });
