@@ -300,7 +300,7 @@ export function createStock(ctx){
     const per=document.createElement("input");per.type="number";per.min="1";per.step="any";per.inputMode="decimal";per.value=String(l.per);per.setAttribute("aria-label","Items per pack");per.oninput=()=>{l.per=Math.max(1,Number(per.value)||1);};
     const f1=el("label","stk-field","<span>Pack</span>");f1.append(name);const f2=el("label","stk-field","<span>Pieces in 1 pack</span>");f2.append(per);
     row.append(f1,f2);
-    if(lines.length>1){const rm=el("button","stk-x","×");rm.type="button";rm.setAttribute("aria-label","Remove pack");rm.onclick=()=>{lines.splice(i,1);if(sale===l.id)sale=lines[0].id;draw();};row.append(rm);const rd=el("label","stk-radio","<input type='radio' name='saleLine'"+(sale===l.id?" checked":"")+"> Bills sell from this pack");rd.querySelector("input").onchange=()=>{sale=l.id;};row.append(rd);}
+    if(lines.length>1){const rm=el("button","stk-x","Remove");rm.type="button";rm.setAttribute("aria-label","Remove pack");rm.onclick=()=>{lines.splice(i,1);if(sale===l.id)sale=lines[0].id;draw();};row.append(rm);const rd=el("label","stk-radio","<input type='radio' name='saleLine'"+(sale===l.id?" checked":"")+"> Bills sell from this pack");rd.querySelector("input").onchange=()=>{sale=l.id;};row.append(rd);}
     holder.append(row);
    });
   };
