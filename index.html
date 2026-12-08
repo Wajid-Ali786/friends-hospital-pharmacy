@@ -559,7 +559,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
 .bill-item-name,.bill-item-description .bill-item-name{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;overflow-wrap:normal!important;word-break:normal!important;display:block;min-width:0}
 .bill-item-description{min-width:0;overflow:hidden}
 .refund-line-name,.refund-search-option strong,.medicine-info b,.bill-medicine-info b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.qty-controls .qty-btn{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
+/* +/- appear on hover or keyboard focus only (clean list) but stay focusable */
+.qty-controls .qty-btn{opacity:0!important;visibility:visible!important;pointer-events:none!important;transition:opacity .12s}
+.bill-row:hover .qty-controls .qty-btn,.bill-row:focus-within .qty-controls .qty-btn,.refund-line:hover .qty-controls .qty-btn,.refund-line:focus-within .qty-controls .qty-btn,.qty-controls:hover .qty-btn,.qty-controls:focus-within .qty-btn{opacity:1!important;pointer-events:auto!important}
+@media(hover:none){.qty-controls .qty-btn{opacity:1!important;pointer-events:auto!important}}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
