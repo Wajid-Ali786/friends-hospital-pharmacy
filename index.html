@@ -568,6 +568,17 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
 #appView .main header{margin:0 0 12px!important;align-items:center}
 #appView .main header h2{font-size:22px!important;margin:0!important;line-height:1.2}
 @media(min-width:761px){#appView .main{padding-top:16px!important}#appView .user-pill{padding:6px 12px}}
+/* v135 no header: name lives in sidebar above status */
+#appView .main>header{display:none!important}
+#appView .main{padding-top:20px!important}
+.side-user{border:0!important;box-shadow:none!important;display:block;margin:0 10px 4px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.08);color:#e4f3ec;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:none}
+@media(max-width:760px){
+ #appView .main{padding-top:62px!important}
+ #appView .side-user{position:fixed;top:0;right:96px;z-index:60;height:52px;display:flex;align-items:center;margin:0;padding:0;background:none;max-width:90px;font-size:11.5px;color:#d8efe4}
+ #appView .connection{right:56px!important;font-size:0!important;display:block!important;line-height:52px;width:34px;text-align:center;overflow:hidden}
+ #appView .connection::first-letter{font-size:15px}
+ #appView .sidebar .brand{padding-right:190px!important}
+}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
@@ -593,9 +604,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
   <div id="appView" class="app hidden">
     <aside class="sidebar"><div class="brand"><img class="brand-mark small logo-image" src="./assets/icons/app-icon.png" alt=""><div><b>Friends Hospital</b><small>Pharmacy Store</small></div></div>
             <button class="nav" data-page="billing"><span class="nav-ico" aria-hidden="true">▤</span><span class="nav-label">Billing</span></button><button class="nav active" data-page="medicines"><span class="nav-ico" aria-hidden="true">▦</span><span class="nav-label">Medicines</span></button><button class="nav" data-page="stock"><span class="nav-ico" aria-hidden="true">▥</span><span class="nav-label">Stock</span></button><button class="nav" data-page="history"><span class="nav-ico" aria-hidden="true">▧</span><span class="nav-label">History</span></button><button class="nav" data-page="refund"><span class="nav-ico" aria-hidden="true">↩</span><span class="nav-label">Refund</span></button>
-      <div class="side-bottom"><span id="connection" class="connection">● Connecting…</span><button class="nav" data-page="settings"><span class="nav-ico" aria-hidden="true">⚙</span><span class="nav-label">Settings</span></button></div><button id="settingsGear" class="settings-gear" type="button" aria-label="Settings"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2L10 21h4l.4-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z"/></svg></button>
+      <div class="side-bottom"><span id="userLabel" class="user-pill side-user">User</span><span id="connection" class="connection">● Connecting…</span><button class="nav" data-page="settings"><span class="nav-ico" aria-hidden="true">⚙</span><span class="nav-label">Settings</span></button></div><button id="settingsGear" class="settings-gear" type="button" aria-label="Settings"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2L10 21h4l.4-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z"/></svg></button>
     </aside>
-    <main class="main"><header><div><p class="eyebrow">FRIENDS HOSPITAL / PHARMACY</p><h2 id="pageTitle">Medicines</h2></div><span id="userLabel" class="user-pill">User</span></header>
+    <main class="main"><header hidden><div><h2 id="pageTitle">Medicines</h2></div></header>
       <section id="medicinesPage" class="page">
         <div class="toolbar"><input id="medicineSearch" aria-label="Search medicines" class="search" placeholder="Search medicine…"><div id="medicineCount" class="medicine-count" aria-live="polite"><b>0</b><span>Medicines</span></div><div class="medicine-view-toggle" role="group" aria-label="Medicine display"><button id="medicineListView" class="view-toggle active" type="button" aria-pressed="true">List</button><button id="medicineGridView" class="view-toggle" type="button" aria-pressed="false">Grid</button></div><button id="addMedicineBtn" class="primary"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span><span class="lbl-long">Add New Medicine</span><span class="lbl-short">Add</span></span></button></div>
         <form id="medicineForm" class="panel form-grid hidden">
