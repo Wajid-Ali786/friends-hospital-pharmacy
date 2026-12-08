@@ -555,6 +555,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
 .stk-radio{grid-column:1;grid-row:3;display:flex!important;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--ink);flex-direction:row!important}
 .stk-radio input[type=radio],.stk-form input[type=radio]{width:18px!important;height:18px!important;min-height:0!important;padding:0!important;margin:0;accent-color:var(--green);flex:none}
 .stk-wide{background:#fff;border:1.5px dashed #b8c7e0;color:var(--blue);font-weight:600}
+/* v132: long single-word names end with … instead of breaking */
+.bill-item-name,.bill-item-description .bill-item-name{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;overflow-wrap:normal!important;word-break:normal!important;display:block;min-width:0}
+.bill-item-description{min-width:0;overflow:hidden}
+.refund-line-name,.refund-search-option strong,.medicine-info b,.bill-medicine-info b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.qty-controls .qty-btn{opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
@@ -630,7 +635,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
 
   </div>
   <script type="module" src="./app.js"></script>
-  <script type="module" src="./keynav.js?v=3"></script>
+  <script type="module" src="./keynav.js?v=4"></script>
 <button id="billTotalBar" type="button" aria-label="Go to bill total"><span id="billTotalBarCount">0 items</span><span id="billTotalBarAmt">Rs. 0</span></button>
 <script>
 // Self-heal: if the app script failed to start (e.g. stale cached files after an update), clear caches once and reload.

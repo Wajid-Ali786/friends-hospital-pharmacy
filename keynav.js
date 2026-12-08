@@ -51,7 +51,8 @@ function spatial(from, dir, scope) {
   const r = from.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   let best = null, bestScore = Infinity;
   for (const c of scopeEls(scope)) {
-    if (c === from || from.contains(c) || c.contains(from)) continue;
+    if (c === from) continue;
+    if ((from.contains(c) || c.contains(from)) && dir !== "Left" && dir !== "Right") continue;
     if (c.matches("#appModalClose,#statementClose,.app-modal-close")) continue;
     const b = c.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
     let main, cross, overlap;
@@ -257,8 +258,50 @@ document.addEventListener("focusin", ev => { const top = modalRoot(); const e = 
 const schedule = () => { if (!syncTimer) syncTimer = setTimeout(syncDialogs, 0); };
 new MutationObserver(schedule).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"], childList: true });
 
+
+// ---- focus keeper: when the focused control is replaced by a re-render (+/-, remove, Load More, Save…), focus the same control again
+document.addEventListener("keydown", () => { document.documentElement.dataset.input = "kbd"; }, true);
+document.addEventListener("pointerdown", () => { document.documentElement.dataset.input = "mouse"; }, true);
+const GROUP_OF = el => el.closest(".bill-row,.refund-line,.history-row,.medicine-card,.stk-card,.hold-card,.pending-bill-card,li,tr,article") || el.parentElement;
+const NAME_OF = c => (c?.querySelector?.(".bill-item-name,.medicine-info b,.history-info b,.stk-head b,b,strong")?.textContent || "").trim();
+const KEY_OF = el => ({ id: el.id, tag: el.tagName, cls: [...el.classList].filter(c => !/^(active|is-|keyboard)/.test(c)).slice(0, 3).join("."), label: el.getAttribute("aria-label") || (el.textContent || "").trim().slice(0, 40), name: NAME_OF(GROUP_OF(el)), type: el.type });
+const cssEsc = s => (window.CSS && CSS.escape ? CSS.escape(s) : s);
+let lastFocus = null;
+document.addEventListener("focusin", ev => {
+  const t = ev.target; if (!(t instanceof HTMLElement) || t === document.body) return;
+  const page = t.closest(".page,#appModal,#statementModal");
+  const group = page ? [...page.querySelectorAll(t.tagName.toLowerCase() + (t.classList.length ? "." + [...t.classList].slice(0, 1).map(cssEsc).join(".") : ""))].filter(visible) : [];
+  lastFocus = { el: t, key: KEY_OF(t), ordinal: group.indexOf(t), pageId: page && page.id, selector: t.tagName.toLowerCase() + (t.classList.length ? "." + cssEsc(t.classList[0]) : "") };
+}, true);
+let keeperTimer = 0;
+function keepFocus() {
+  keeperTimer = 0;
+  const lf = lastFocus; if (!lf) return;
+  const active = document.activeElement;
+  if (active && active !== document.body) return;                        // focus is somewhere, fine
+  if (document.documentElement.dataset.input !== "kbd") return;          // mouse/touch users: never pop focus around
+  if (modalRoot() && !lf.el.closest(MODAL_SEL)) return;
+  const scope = modalRoot() || activePage(); if (!scope) return;
+  if (lf.el.isConnected && visible(lf.el)) { focusEl(lf.el); return; }  // same element (was just disabled/enabled)
+  const cands = scopeEls(scope).filter(x => !x.matches(".app-modal-close,#appModalClose,#statementClose") || lf.key.label);
+  const same = cands.filter(x => x.matches(lf.selector));
+  const k = lf.key;
+  const hit = (k.id && cands.find(x => x.id === k.id)) ||
+    same.find(x => KEY_OF(x).label === k.label && KEY_OF(x).name === k.name && KEY_OF(x).cls === k.cls) ||
+    (same.length && same[Math.min(Math.max(lf.ordinal, 0), same.length - 1)]) ||
+    null;
+  if (hit) { focusEl(hit); return; }
+  // nothing similar left (e.g. last bill line removed): go to the main field of the page
+  const pref = scope.querySelector("input[type=search],input:not([type=hidden]):not([type=checkbox]):not([type=radio]),button");
+  const first = (pref && visible(pref) ? pref : scopeEls(scope)[0]);
+  if (first) focusEl(first);
+}
+const keeperSchedule = () => { if (!keeperTimer) keeperTimer = setTimeout(keepFocus, 60); };
+new MutationObserver(keeperSchedule).observe(document.body, { childList: true, subtree: true });
+document.addEventListener("focusout", ev => { if (ev.target instanceof HTMLElement && document.documentElement.dataset.input === "kbd") keeperSchedule(); }, true);
+
 // ---- make click-only cards reachable from the keyboard
-const CARD_SELECTOR = ".history-row,.history-item,.med-card,.medicine-card,.receipt-card,.pending-card,.held-card,.stk-move[data-open],[data-kn-card]";
+const CARD_SELECTOR = ".history-row,.history-item,.receipt-card,.pending-card,.held-card,.stk-move[data-open],[data-kn-card]";
 let enhanceTimer = 0;
 function enhance() {
   enhanceTimer = 0;

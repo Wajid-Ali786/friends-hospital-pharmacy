@@ -678,7 +678,7 @@ function renderBill(){
   const custom=it.kind==="custom",fixed=custom&&it.isFixedCharge===true;
   const row=document.createElement("div");row.className="bill-row"+(custom?" custom-bill-row":"")+(fixed?" custom-fixed-row":"");
   const serial=document.createElement("span");serial.className="bill-item-serial";serial.textContent=String(i+1)+".";
-  const name=document.createElement("span");name.className="bill-item-name";name.textContent=it.name;
+  const name=document.createElement("span");name.className="bill-item-name";name.textContent=it.name;name.title=it.name;
   if(!custom&&Number(it.adjustment)>0){name.classList.add("rounding-adjusted");name.title="Rounding adjustment added to this medicine";}
   const unitLabel=document.createElement("small");unitLabel.className="bill-item-unit";unitLabel.textContent=fixed?"Fixed charge":(it.unit||"Piece");
   const nameWrap=document.createElement("span");nameWrap.className="bill-item-description";nameWrap.append(name,unitLabel);
@@ -875,7 +875,7 @@ $("logoutBtn").onclick=async()=>{if(await confirmAction("Log out","Do you want t
 $("addMedicineBtn").onclick=()=>openAddMedicine();
 $("cancelMedicine").onclick=closeMedicineModal;$("medicineForm").onsubmit=saveMedicine;
 $("medicineSearch").oninput=e=>{medicineVisibleCount=9;renderMedicines(e.target.value);};
-$("loadMoreMedicines").onclick=()=>{medicineVisibleCount+=9;renderMedicines($("medicineSearch").value);};
+$("loadMoreMedicines").onclick=()=>{const before=medicineVisibleCount;medicineVisibleCount+=9;renderMedicines($("medicineSearch").value);if(document.documentElement.dataset.input==="kbd"){const card=$("medicineList").querySelectorAll(".medicine-card")[before];const f=card&&card.querySelector("button");if(f)f.focus();}};
 $("billSearch").oninput=e=>renderBillSearch(e.target.value);
 document.addEventListener("keydown",e=>{
  const billing=$("billingPage"),search=$("billSearch");
@@ -1148,7 +1148,7 @@ async function saveCurrentBill({printAfter=false}={}){
   $("billMessage").textContent="";
   if(navigator.onLine)flushQueue().then(async()=>{const stillPending=(await listPendingMeta(localDB)).some(job=>(job.collectionName||"medicines")==="bills"&&(job.targetId||job.id)===snapshot.id);if(stillPending)notify("Bill saved on this device; Firebase sync is still pending · "+snapshot.receiptNumber,"warning",4200);else notify("Bill synced successfully · "+snapshot.receiptNumber,"success",2600);}).catch(err=>{console.warn("Bill sync pending:",err);notify("Bill saved on this device; sync will retry when online","warning",4200);});
   else notify("Bill saved on this device; waiting for internet to sync","info",3600);
-  bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);roundingApplied=0;roundingBase=null;await localDB.delete("meta","activeBillDraft");renderBill();notify((wasEditing?"Bill updated: ":"Bill saved: ")+snapshot.receiptNumber,"success");
+  bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);roundingApplied=0;roundingBase=null;await localDB.delete("meta","activeBillDraft");renderBill();notify((wasEditing?"Bill updated: ":"Bill saved: ")+snapshot.receiptNumber,"success");if(document.documentElement.dataset.input==="kbd"&&!wasEditing)setTimeout(()=>$("billSearch")?.focus(),80);
   if(printAfter){showReceipt(snapshot);printReceipt();notify("Receipt ready to print: "+snapshot.receiptNumber,"success");}
  }catch(err){console.error("Save bill failed:",err);$("billMessage").classList.remove("validation-alert");$("billMessage").textContent="Bill could not be saved: "+(err?.message||"Unknown error");notify("Bill could not be saved: "+(err?.message||"Please try again"),"error",5200);}
  finally{billSaving=false;releaseBill();$("saveBill").disabled=false;$("printBill").disabled=false;}
