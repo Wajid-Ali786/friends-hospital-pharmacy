@@ -563,6 +563,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
 .qty-controls .qty-btn{opacity:0!important;visibility:visible!important;pointer-events:none!important;transition:opacity .12s}
 .bill-row:hover .qty-controls .qty-btn,.bill-row:focus-within .qty-controls .qty-btn,.refund-line:hover .qty-controls .qty-btn,.refund-line:focus-within .qty-controls .qty-btn,.qty-controls:hover .qty-btn,.qty-controls:focus-within .qty-btn{opacity:1!important;pointer-events:auto!important}
 @media(hover:none){.qty-controls .qty-btn{opacity:1!important;pointer-events:auto!important}}
+/* v134 compact header: no eyebrow, title left + user right, content higher */
+#appView .main header .eyebrow,.app-modal-head .eyebrow,.statement-modal-head .eyebrow,.refund-workspace-heading .eyebrow{display:none!important}
+#appView .main header{margin:0 0 12px!important;align-items:center}
+#appView .main header h2{font-size:22px!important;margin:0!important;line-height:1.2}
+@media(min-width:761px){#appView .main{padding-top:16px!important}#appView .user-pill{padding:6px 12px}}
 </style></head>
 <body>
   <div id="loginView" class="login-wrap">
