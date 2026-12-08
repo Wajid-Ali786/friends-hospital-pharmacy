@@ -309,6 +309,7 @@ async function flushQueue(){
  return syncPromise;
 }
 async function syncOnline(){if(!currentUser||!navigator.onLine)return;if(!accountEpoch&&localDB)await ensureAccountEpoch(currentUser.uid,localDB);await flushQueue();if(!unsubscribe&&!syncBlocked)startCloudSync(currentUser);}
+window.addEventListener("offline",()=>{if(currentUser&&savedBills)renderBillingHistory();});window.addEventListener("online",()=>{if(currentUser)startBillingHistory();});
 window.addEventListener("online",()=>{status();syncRetryDelay=5000;syncOnline().catch(err=>console.warn("Online sync:",err));});
 window.addEventListener("pageshow",()=>{if(navigator.onLine)syncOnline().catch(err=>console.warn("Page-show sync:",err));});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&navigator.onLine)syncOnline().catch(err=>console.warn("Visibility sync:",err));});
@@ -1159,7 +1160,7 @@ function startBillingHistory(){
  if(!currentUser)return;historyVisibleCount=9;if(historyObserver){historyObserver.disconnect();historyObserver=null;}
  if(historyUnsubscribe)historyUnsubscribe();
  setHistoryLoading(true);
- if(!navigator.onLine){localDB.getAll("bills").then(items=>{savedBills=items.sort((a,b)=>(b.createdAtMillis||0)-(a.createdAtMillis||0));renderBillingHistory();$("billingHistoryList").insertAdjacentHTML("afterbegin",'<p class="muted">Offline — showing locally saved bills.</p>');setHistoryLoading(false);}).catch(err=>{console.warn(err);setHistoryLoading(false);});return;}
+ if(!navigator.onLine){localDB.getAll("bills").then(items=>{savedBills=items.sort((a,b)=>(b.createdAtMillis||0)-(a.createdAtMillis||0));renderBillingHistory();setHistoryLoading(false);}).catch(err=>{console.warn(err);setHistoryLoading(false);});return;}
  const ownerUid=currentUser.uid,dbRef=localDB;historyOwnerUid=ownerUid;
  historyUnsubscribe=onSnapshot(collection(db,"users",ownerUid,"bills"),async snap=>{
   if(!currentUser||currentUser.uid!==ownerUid||localDB!==dbRef)return;
@@ -1178,12 +1179,20 @@ function startBillingHistory(){
 function billDate(item){const raw=Number(item?.createdAtMillis)||Date.parse(item?.createdAt)||Date.now();const d=new Date(raw);return Number.isNaN(d.getTime())?new Date():d;}
 function localDateKey(date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");}
 function dateHeading(date){const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);if(localDateKey(date)===localDateKey(today))return "Today";if(localDateKey(date)===localDateKey(yesterday))return "Yesterday";return date.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});}
+function historyHaystack(x){
+ if(x.__hay)return x.__hay;
+ const d=billDate(x),parts=[x.receiptNumber,x.patientName,x.tokenNumber,x.finalTotal,x.cashAmount,x.transactionType==="refund"?"refund exchange":"bill",dateHeading(d),d.toLocaleDateString("en-GB"),localDateKey(d),...asArray(x.items).map(i=>i&&i.name),...asArray(x.refundItems).map(i=>i&&i.name),...asArray(x.newItems).map(i=>i&&i.name)];
+ const hay=parts.filter(v=>v!==undefined&&v!==null).join(" ").toLowerCase();
+ try{Object.defineProperty(x,"__hay",{value:hay,enumerable:false,configurable:true});}catch{}
+ return hay;
+}
 function renderBillingHistory(){
  savedBills=asArray(savedBills).filter(item=>item&&typeof item==="object");const root=$("billingHistoryList");if(!root)return;if(historyObserver){historyObserver.disconnect();historyObserver=null;}
  const q=($("historySearch")?.value||"").trim().toLowerCase();
- const rows=asArray(savedBills).filter(x=>x&&typeof x==="object"&&((x.receiptNumber||"").toLowerCase().includes(q)||(x.patientName||"").toLowerCase().includes(q))).sort((a,b)=>billDate(b)-billDate(a));
- const visibleRows=rows.slice(0,historyVisibleCount);
+ const rows=asArray(savedBills).filter(x=>x&&typeof x==="object"&&(!q||historyHaystack(x).includes(q))).sort((a,b)=>billDate(b)-billDate(a));
+ const visibleRows=rows.slice(0,q?Math.max(historyVisibleCount,60):historyVisibleCount);
  root.innerHTML="";
+ if(!navigator.onLine){const off=document.createElement("p");off.className="message history-offline-note";off.textContent="You are offline — showing only bills saved on this device. Older bills will appear when the internet is back.";root.append(off);}
  if(syncNotice){const notice=document.createElement("p");notice.className="sync-status-note";notice.textContent=syncNotice;const dismiss=document.createElement("button");dismiss.type="button";dismiss.className="tiny";dismiss.textContent="Dismiss";dismiss.onclick=()=>{syncNotice="";notice.remove();};notice.append(" ",dismiss);root.append(notice);}
  if(!rows.length){root.innerHTML+='<p class="muted">No saved bills found.</p>';return;}
  const groups=new Map();visibleRows.forEach(item=>{const date=billDate(item),key=localDateKey(date);if(!groups.has(key))groups.set(key,{date,items:[]});groups.get(key).items.push(item);});

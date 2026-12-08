@@ -22,10 +22,12 @@ const visible = el => {
   return cs.visibility !== "hidden" && cs.display !== "none";
 };
 const appVisible = () => { const v = $("appView"); return !v || !v.classList.contains("hidden"); };
-const modalRoot = () => {
-  for (const id of ["appModal", "statementModal"]) { const m = $(id); if (m && !m.classList.contains("hidden") && m.getClientRects().length) return m; }
-  return null;
-};
+const MODAL_SEL = "#appModal,#statementModal,.medicine-editor-overlay";
+const openModals = () => [...document.querySelectorAll(MODAL_SEL)]
+  .filter(m => !m.classList.contains("hidden") && m.getClientRects().length)
+  .map((m, i) => ({ m, z: Number(getComputedStyle(m).zIndex) || 0, i }))
+  .sort((x, y) => x.z - y.z || x.i - y.i).map(x => x.m);
+const modalRoot = () => { const l = openModals(); return l.length ? l[l.length - 1] : null; };   // only the top-most one
 const activePage = () => document.querySelector(".page:not(.hidden)");
 const sideNavs = () => {
   const order = PAGES.map(p => p[0]);
@@ -127,6 +129,10 @@ document.addEventListener("keydown", e => {
   const modal = modalRoot();
   const key = e.key;
 
+  // ---- a dialog is open but focus is outside it (e.g. clicked the backdrop): pull focus back in
+  if (modal && !modal.contains(t) && (key === "Tab" || key.startsWith("Arrow"))) { e.preventDefault(); focusInitial(modal); return; }
+
+  if (key === "Escape" && modal && modal.id === "statementModal") { e.preventDefault(); $("statementClose")?.click(); return; }
   // ---- Tab stays inside an open dialog
   if (key === "Tab" && modal) {
     const els = scopeEls(modal);
@@ -185,45 +191,71 @@ document.addEventListener("keydown", e => {
   if (!scope || !scope.contains(t)) return;
   const next = spatial(t, dir, scope);
   if (next) { e.preventDefault(); focusEl(next, isTyping(next) || (next instanceof HTMLInputElement && next.type === "number")); return; }
+  if (modal) {   // end of the dialog: wrap around inside it, never leak to the page underneath
+    e.preventDefault();
+    const els = scopeEls(modal).filter(x => !x.matches(".app-modal-close,#appModalClose,#statementClose"));
+    if (els.length && (dir === "Down" || dir === "Right")) focusEl(els[0], isTyping(els[0]));
+    else if (els.length && (dir === "Up" || dir === "Left")) focusEl(els[els.length - 1], isTyping(els[els.length - 1]));
+    return;
+  }
   if (dir === "Left" && !modal) { e.preventDefault(); focusSidebar(); }
   else if (dir === "Up" || dir === "Down") { if (!(t instanceof HTMLInputElement)) return; /* let the page scroll */ }
 });
 
-// ---- remember opener and restore focus after a dialog closes; focus the first control when none is focused
-let opener = null, wasOpen = false, openerSig = null;
-function onModalChange() {
-  const m = modalRoot();
-  if (m && !wasOpen) {
-    wasOpen = true;
-    const a = document.activeElement;
-    opener = a && a !== document.body && !m.contains(a) ? a : opener;
-    if (opener) { const c = opener.closest(".stk-card,.history-row,.med-card,.medicine-card,tr,li"); openerSig = { text: (opener.textContent || "").trim(), ctx: (c?.querySelector("b,strong,h4")?.textContent || "").trim(), id: opener.id }; }
+// ---- dialog stack: focus the first control of every dialog that opens, and give focus back when it closes
+const CARD_CTX = ".stk-card,.history-row,.med-card,.medicine-card,tr,li";
+const sigOf = el => { if (!el) return null; const c = el.closest(CARD_CTX); return { text: (el.textContent || "").trim(), ctx: (c?.querySelector("b,strong,h4")?.textContent || "").trim(), id: el.id }; };
+let stack = [];   // { root, opener, sig, content }
+const contentKey = root => root.id === "appModal" ? ($("appModalTitle")?.textContent || "") + "|" + ($("appModalBody")?.firstElementChild?.className || "") : "";
+function focusInitial(root) {
+  const els = scopeEls(root).filter(x => !x.matches(".app-modal-close,#appModalClose,#statementClose"));
+  const confirmMode = !!root.querySelector("#appModalDialog.confirm-mode") || root.classList.contains("confirm-mode");
+  const safe = confirmMode ? els.find(x => /cancel|no|back/i.test(x.textContent)) : null;
+  focusEl(safe || els.find(x => x.matches("[autofocus]")) || els.find(x => x.matches("input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file]),select,textarea")) || els[0] || scopeEls(root)[0], true);
+}
+function restoreFocus(entry) {
+  const o = entry.opener;
+  if (o && o.isConnected && visible(o)) { focusEl(o); return; }
+  const top = modalRoot(), scope = top || activePage(); if (!scope) return;
+  const sig = entry.sig; if (!sig) { if (!top) focusSidebar(); return; }
+  const cands = scopeEls(scope);
+  const hit = (sig.id && cands.find(x => x.id === sig.id)) ||
+    cands.find(x => (x.textContent || "").trim() === sig.text && (x.closest(CARD_CTX)?.querySelector("b,strong,h4")?.textContent || "").trim() === sig.ctx) ||
+    cands.find(x => x.dataset.kn === "card" && sig.ctx && (x.textContent || "").includes(sig.ctx));
+  if (hit) focusEl(hit); else if (top) focusInitial(top);
+}
+let syncTimer = 0;
+function syncDialogs() {
+  syncTimer = 0;
+  const open = openModals();
+  // closed dialogs
+  for (const e of stack.filter(x => !open.includes(x.root))) {
+    stack = stack.filter(x => x !== e);
     setTimeout(() => {
-      const root = modalRoot();
-      if (!root || root.contains(document.activeElement)) return;
-      const els = scopeEls(root).filter(x => !x.matches(".app-modal-close,#appModalClose,#statementClose"));
-      const safe = root.querySelector("#appModalDialog.confirm-mode") ? els.find(x => /cancel|no|back/i.test(x.textContent)) : null;
-      focusEl(safe || els.find(x => isTyping(x)) || els[0] || scopeEls(root)[0]);
-    }, 120);
-  } else if (!m && wasOpen) {
-    wasOpen = false;
-    const o = opener; opener = null;
-    setTimeout(() => {
-      if (modalRoot()) return;
-      const a = document.activeElement;
-      if (a && a !== document.body && !a.matches("body") && a.isConnected && visible(a) && !a.closest(".app-modal")) return;
-      if (o && o.isConnected && visible(o)) { focusEl(o); return; }
-      const sig = openerSig; if (!sig) return;
-      const pg = activePage(); if (!pg) return;
-      const cands = scopeEls(pg);
-      const hit = (sig.id && cands.find(x => x.id === sig.id)) ||
-        cands.find(x => { const c = x.closest(".stk-card,.history-row,.med-card,.medicine-card,tr,li"); return (x.textContent || "").trim() === sig.text && (c?.querySelector("b,strong,h4")?.textContent || "").trim() === sig.ctx; }) ||
-        cands.find(x => x.dataset.kn === "card" && (x.textContent || "").includes(sig.ctx));
-      if (hit) focusEl(hit);
+      const active = document.activeElement, top = modalRoot();
+      if (top) { if (!top.contains(active)) { const below = stack.find(x => x.root === top); (below && below.lastFocus && below.lastFocus.isConnected && visible(below.lastFocus) ? focusEl(below.lastFocus) : restoreFocus(e)); } return; }
+      if (active && active !== document.body && active.isConnected && visible(active) && !active.closest(MODAL_SEL)) return;
+      restoreFocus(e);
     }, 60);
   }
+  // newly opened dialogs
+  for (const root of open) {
+    let e = stack.find(x => x.root === root);
+    const a = document.activeElement;
+    if (!e) {
+      const op = a && a !== document.body && !root.contains(a) ? a : null;
+      e = { root, opener: op, sig: sigOf(op), content: contentKey(root) };
+      stack.push(e);
+      if (root === modalRoot()) setTimeout(() => { if (root === modalRoot()) focusInitial(root); }, 100);
+    } else if (contentKey(root) !== e.content) {          // same dialog, new content (e.g. a confirm replaced a form)
+      e.content = contentKey(root);
+      if (root === modalRoot()) setTimeout(() => { if (root === modalRoot()) focusInitial(root); }, 100);
+    }
+  }
 }
-new MutationObserver(onModalChange).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
+document.addEventListener("focusin", ev => { const top = modalRoot(); const e = top && stack.find(x => x.root === top); if (e && top.contains(ev.target)) e.lastFocus = ev.target; }, true);
+const schedule = () => { if (!syncTimer) syncTimer = setTimeout(syncDialogs, 0); };
+new MutationObserver(schedule).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"], childList: true });
 
 // ---- make click-only cards reachable from the keyboard
 const CARD_SELECTOR = ".history-row,.history-item,.med-card,.medicine-card,.receipt-card,.pending-card,.held-card,.stk-move[data-open],[data-kn-card]";

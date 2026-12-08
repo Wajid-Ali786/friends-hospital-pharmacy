@@ -1,4 +1,4 @@
-const CACHE_NAME = "friends-pharmacy-v130";
+const CACHE_NAME = "friends-pharmacy-v131";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,7 +6,7 @@ const APP_SHELL = [
   "./app.js",
   "./vendor/firebase-bundle.js?v=3",
   "./stock.js?v=1",
-  "./keynav.js?v=2",
+  "./keynav.js?v=3",
   "./manifest.webmanifest",
   "./icon.svg",
   "./assets/icons/app-icon.png",
