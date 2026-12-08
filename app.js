@@ -1049,7 +1049,7 @@ async function saveRefundTransaction(){
  try{
   const orig=editingRefundOriginal,now=orig?new Date(orig.createdAtMillis||Date.now()):new Date(),id=orig?orig.id:crypto.randomUUID(),receiptNumber=orig?orig.receiptNumber:await nextRefundNumber();
   const toSnapshot=lines=>lines.map((line,index)=>({kind:line.kind==="custom"?"custom":"medicine",medicineId:line.medicineId||"",name:line.name,unit:line.unit,quantity:Number(line.quantity),unitPrice:Number(line.unitPrice),lineTotal:refundLineTotal(line),itemNumber:index+1}));
-  const transaction={id,receiptNumber,transactionType:"refund",transactionKind:!refundPurchases.length?"refund-only":totals.cashDirection==="settled"?"exchange-settled":totals.cashDirection==="collect"?"purchase-with-refund-credit":"exchange-with-cash-refund",patientName:$("refundPatientName").value.trim(),tokenNumber:$("refundTokenNumber").value.trim(),refundItems:toSnapshot(refundReturns),newItems:toSnapshot(refundPurchases),returnedSubtotal:totals.returned,deductionRate:.25,deductionAmount:totals.deduction,refundCredit:totals.credit,newSubtotal:totals.purchases,netAmount:totals.net,cashDirection:totals.cashDirection,cashAmount:totals.cashAmount,finalTotal:totals.net,createdAt:now.toISOString(),createdAtMillis:now.getTime(),ownerUid:currentUser.uid};
+  const transaction={id,receiptNumber,transactionType:"refund",transactionKind:!refundPurchases.length?"refund-only":totals.cashDirection==="settled"?"exchange-settled":totals.cashDirection==="collect"?"purchase-with-refund-credit":"exchange-with-cash-refund",patientName:$("refundPatientName").value.trim(),age:$("refundTokenNumber").value.trim(),...(editingRefundOriginal?.tokenNumber?{tokenNumber:editingRefundOriginal.tokenNumber}:{}),refundItems:toSnapshot(refundReturns),newItems:toSnapshot(refundPurchases),returnedSubtotal:totals.returned,deductionRate:.25,deductionAmount:totals.deduction,refundCredit:totals.credit,newSubtotal:totals.purchases,netAmount:totals.net,cashDirection:totals.cashDirection,cashAmount:totals.cashAmount,finalTotal:totals.net,createdAt:now.toISOString(),createdAtMillis:now.getTime(),ownerUid:currentUser.uid};
   transaction.stockApplied=stock.refundEffect(transaction);
   await localDB.put("bills",transaction);await queueChange(id,"set",transaction,"bills");await stock.applyBillChange(id,orig?orig.stockApplied:null,transaction.stockApplied,"Refund "+receiptNumber+(orig?" edited":"")).catch(e=>console.warn("stock update",e));
   savedBills=[transaction,...savedBills.filter(x=>x.id!==id)].sort((x,y)=>(y.createdAtMillis||0)-(x.createdAtMillis||0));renderBillingHistory();
@@ -1064,7 +1064,7 @@ async function saveRefundTransaction(){
 function beginRefundEdit(item){
  if(!billEditAllowed(item)){alert("This transaction is locked after 1 hour.");return;}
  editingRefundId=item.id;editingRefundOriginal=item;
- $("refundPatientName").value=item.patientName||"";$("refundTokenNumber").value=item.tokenNumber||"";
+ $("refundPatientName").value=item.patientName||"";$("refundTokenNumber").value=item.age||"";
  const conv=l=>({id:crypto.randomUUID(),medicineId:l.medicineId||"",kind:l.kind==="custom"?"custom":"medicine",name:l.name,unit:l.unit||"Tablet",quantity:Number(l.quantity)||1,unitPrice:Number(l.unitPrice)||0});
  refundReturns=asArray(item.refundItems).map(conv);refundPurchases=asArray(item.newItems).map(conv);
  $("refundMessage").textContent="";document.querySelector('.nav[data-page="refund"]').click();renderRefundWorkspace();
@@ -1130,7 +1130,7 @@ async function buildBillSnapshot(){
  const now=new Date();
  const previous=editingBillId?savedBills.find(x=>x.id===editingBillId):null;
  const receiptNumber=previous?.receiptNumber||await nextBillNumber();
- return {id:editingBillId||crypto.randomUUID(),receiptNumber,patientName,tokenNumber:$("tokenNumber").value.trim()||"",items:adjustedItems.map((item,index)=>({...item,itemNumber:index+1})),subtotal,discount,rounding,finalTotal,stockApplied:stock.billEffect(adjustedItems),createdAt:previous?.createdAt||now.toISOString(),createdAtMillis:previous?.createdAtMillis||now.getTime(),ownerUid:currentUser.uid};
+ return {id:editingBillId||crypto.randomUUID(),receiptNumber,patientName,age:$("tokenNumber").value.trim()||"",...(previous?.tokenNumber?{tokenNumber:previous.tokenNumber}:{}),items:adjustedItems.map((item,index)=>({...item,itemNumber:index+1})),subtotal,discount,rounding,finalTotal,stockApplied:stock.billEffect(adjustedItems),createdAt:previous?.createdAt||now.toISOString(),createdAtMillis:previous?.createdAtMillis||now.getTime(),ownerUid:currentUser.uid};
 }
 let billSaving=false,medicineSaving=false,deletingBillId="";
 async function saveCurrentBill({printAfter=false}={}){
@@ -1181,7 +1181,7 @@ function localDateKey(date){return [date.getFullYear(),String(date.getMonth()+1)
 function dateHeading(date){const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);if(localDateKey(date)===localDateKey(today))return "Today";if(localDateKey(date)===localDateKey(yesterday))return "Yesterday";return date.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});}
 function historyHaystack(x){
  if(x.__hay)return x.__hay;
- const d=billDate(x),parts=[x.receiptNumber,x.patientName,x.tokenNumber,x.finalTotal,x.cashAmount,x.transactionType==="refund"?"refund exchange":"bill",dateHeading(d),d.toLocaleDateString("en-GB"),localDateKey(d),...asArray(x.items).map(i=>i&&i.name),...asArray(x.refundItems).map(i=>i&&i.name),...asArray(x.newItems).map(i=>i&&i.name)];
+ const d=billDate(x),parts=[x.receiptNumber,x.patientName,x.age,x.tokenNumber,x.finalTotal,x.cashAmount,x.transactionType==="refund"?"refund exchange":"bill",dateHeading(d),d.toLocaleDateString("en-GB"),localDateKey(d),...asArray(x.items).map(i=>i&&i.name),...asArray(x.refundItems).map(i=>i&&i.name),...asArray(x.newItems).map(i=>i&&i.name)];
  const hay=parts.filter(v=>v!==undefined&&v!==null).join(" ").toLowerCase();
  try{Object.defineProperty(x,"__hay",{value:hay,enumerable:false,configurable:true});}catch{}
  return hay;
@@ -1214,7 +1214,7 @@ function beginBillEdit(item){
  if(!editingBillId&&draftHasContent()){notify("Current bill is in progress — save or hold it first, then edit the saved bill.","warning",4800);return;}
  if(!billEditAllowed(item)){alert("This bill is locked after 1 hour.");renderBillingHistory();return;}
  editingBillId=item.id;editingBillCreatedAt=Number(item.createdAtMillis)||Date.now();
- $("patientName").value=item.patientName||"";$("tokenNumber").value=item.tokenNumber||"";$("discount").value=Number(item.discount)||0;setDiscountEditor(Number(item.discount)>0);
+ $("patientName").value=item.patientName||"";$("tokenNumber").value=item.age||"";$("discount").value=Number(item.discount)||0;setDiscountEditor(Number(item.discount)>0);
  bill=asArray(item.items).filter(line=>line&&typeof line==="object").map(line=>({id:line.medicineId||crypto.randomUUID(),kind:line.kind==="custom"?"custom":"medicine",name:line.name,unit:line.unit||(line.kind==="custom"?"Charge":"Piece"),qty:Number(line.quantity)||1,price:Number(line.originalUnitPrice??line.unitPrice)||0,isFixedCharge:line.kind==="custom"&&line.isFixedCharge===true,roundingAllowed:line.kind!=="custom"&&line.roundingAllowed===true,adjustment:line.kind==="custom"?0:(Number(line.lineAdjustment)||0)}));
  $("saveBill").textContent="Update";$("printBill").textContent="Update & Print";$("billMessage").textContent="";
  showEditBanner(item);
@@ -1266,7 +1266,7 @@ function showReceipt(item){
  if(item.transactionType==="refund"){
   const brand=document.createElement("div");brand.className="receipt-brand";const brandName=document.createElement("b");brandName.textContent="FRIENDS HOSPITAL PHARMACY";const brandSub=document.createElement("small");brandSub.textContent="REFUND / EXCHANGE RECEIPT";brand.append(brandName,brandSub);root.append(brand);
   const title=document.createElement("h3");title.textContent=item.receiptNumber;root.append(title);
-  const meta=document.createElement("div");meta.className="receipt-meta";const patient=document.createElement("strong");patient.className="receipt-patient";patient.textContent="PATIENT: "+(item.patientName||"—");const details=document.createElement("span");details.textContent=(item.tokenNumber?"Token: "+item.tokenNumber+" · ":"")+new Date(item.createdAtMillis||Date.now()).toLocaleString();meta.append(patient,details);root.append(meta);
+  const meta=document.createElement("div");meta.className="receipt-meta";const patient=document.createElement("strong");patient.className="receipt-patient";patient.textContent="PATIENT: "+(item.patientName||"—");const details=document.createElement("span");details.textContent=(item.age?"Age: "+item.age+" · ":item.tokenNumber?"Token: "+item.tokenNumber+" · ":"")+new Date(item.createdAtMillis||Date.now()).toLocaleString();meta.append(patient,details);root.append(meta);
   const addSection=(heading,lines)=>{
    if(!asArray(lines).length)return;
    const label=document.createElement("h4");label.className="refund-receipt-heading";label.textContent=heading;root.append(label);
@@ -1291,7 +1291,7 @@ function showReceipt(item){
  const title=document.createElement("h3");title.textContent=item.receiptNumber;root.append(title);
  const meta=document.createElement("div");meta.className="receipt-meta";
  const patient=document.createElement("strong");patient.className="receipt-patient";patient.textContent="PATIENT: "+(item.patientName||"—");
- const details=document.createElement("span");details.textContent=(item.tokenNumber?"Token: "+item.tokenNumber+" · ":"")+new Date(item.createdAtMillis||Date.now()).toLocaleString();
+ const details=document.createElement("span");details.textContent=(item.age?"Age: "+item.age+" · ":item.tokenNumber?"Token: "+item.tokenNumber+" · ":"")+new Date(item.createdAtMillis||Date.now()).toLocaleString();
  meta.append(patient,details);root.append(meta);
  const table=document.createElement("div");table.className="receipt-lines";
  const head=document.createElement("div");head.className="receipt-line receipt-head";
