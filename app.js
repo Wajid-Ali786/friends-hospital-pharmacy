@@ -344,7 +344,7 @@ async function nextBillNumber(){
 }
 async function loadLocal(){medicines=await localDB.getAll("medicines");renderMedicines();await updatePendingPanel();}
 const UNIT_OPTIONS=["Tablet","Strip","Capsule","Injection","Bottle","Syrup","Packet","Box","Piece","Pack"];
-function normalizeMedicine(m){if(!m||typeof m!=="object")return null;if(!m.unit||!Number.isFinite(Number(m.price))){const unit=Number(m.stripPrice)>0&&!Number(m.tabletPrice)?"Strip":"Tablet";m={...m,unit:m.unit||unit,price:Number(m.price??(unit==="Strip"?m.stripPrice:m.tabletPrice))||0};}const n={...m,tags:Array.isArray(m.tags)?m.tags:[],roundingAllowed:m.roundingAllowed===true};const medicineKey=String(n.id||"unknown");let p=Array.isArray(m.packagings)?m.packagings.filter(x=>x&&typeof x==="object").map((x,index)=>({...x,id:x.id||("packing-"+medicineKey+"-"+index),name:String(x.name||x.unit||"Packing"),unit:x.unit||n.unit,price:Math.max(0,Number(x.price??n.price)||0),image:typeof x.image==="string"?x.image:"",createdAt:Number(x.createdAt)||Number(m.updatedAt)||0,isCurrent:x.isCurrent===true})):[];if(!p.length&&n.image)p=[{id:"legacy-current-"+medicineKey,name:"Current Packing",unit:n.unit,price:n.price,image:n.image,createdAt:Number(m.updatedAt)||0,isCurrent:true}];if(p.length){const c=p.find(x=>x.isCurrent)||p[0];p=p.map(x=>({...x,isCurrent:x.id===c.id}));n.image=c.image||"";n.unit=c.unit||n.unit;n.price=Number(c.price)||0;}n.packagings=p;return n;}
+function normalizeMedicine(m){if(!m||typeof m!=="object")return null;if(!m.unit||!Number.isFinite(Number(m.price))){const unit=Number(m.stripPrice)>0&&!Number(m.tabletPrice)?"Strip":"Tablet";m={...m,unit:m.unit||unit,price:Number(m.price??(unit==="Strip"?m.stripPrice:m.tabletPrice))||0};}const n={...m,tags:Array.isArray(m.tags)?m.tags:[],roundingAllowed:m.roundingAllowed===true};const medicineKey=String(n.id||"unknown");let p=Array.isArray(m.packagings)?m.packagings.filter(x=>x&&typeof x==="object").map((x,index)=>({...x,id:x.id||("packing-"+medicineKey+"-"+index),name:String(x.name||x.unit||"Packing"),unit:x.unit||n.unit,price:Math.max(0,Number(x.price??n.price)||0),image:typeof x.image==="string"?x.image:"",createdAt:Number(x.createdAt)||Number(m.updatedAt)||0,isCurrent:x.isCurrent===true,active:x.active===undefined?x.isCurrent===true:x.active!==false})):[];if(!p.length&&n.image)p=[{id:"legacy-current-"+medicineKey,name:"Current Packing",unit:n.unit,price:n.price,image:n.image,createdAt:Number(m.updatedAt)||0,isCurrent:true,active:true}];if(p.length){if(!p.some(x=>x.active&&x.isCurrent)){const f=p.find(x=>x.isCurrent&&x.active)||p.find(x=>x.active)||p.find(x=>x.isCurrent)||p[0];p=p.map(x=>({...x,isCurrent:x.id===f.id}));}const c=p.find(x=>x.isCurrent)||p[0];p=p.map(x=>({...x,isCurrent:x.id===c.id,active:x.id===c.id?true:x.active}));n.image=c.image||"";n.unit=c.unit||n.unit;n.price=Number(c.price)||0;}n.packagings=p;return n;}
 function medicineMatches(m,q){if(!m||typeof m!=="object")return false;const term=String(q||"").trim().toLowerCase();return !term||[m.name,...asArray(m.tags)].some(v=>String(v||"").toLowerCase().includes(term));}
 function appendSearchHighlight(target,value,query){target.textContent="";const text=String(value??""),term=String(query||"").trim();if(!term){target.textContent=text;return;}const lower=text.toLowerCase(),needle=term.toLowerCase();let cursor=0,index=0;while((index=lower.indexOf(needle,cursor))!==-1){target.append(document.createTextNode(text.slice(cursor,index)));const mark=document.createElement("mark");mark.className="search-match";mark.textContent=text.slice(index,index+term.length);target.append(mark);cursor=index+term.length;}target.append(document.createTextNode(text.slice(cursor)));}
 function resetMedicineImagePreview(){$("medicineForm")?.classList.remove("image-chosen");medicineImageDraft="";medicineImageRotation=0;medicineImageCrop=false;const preview=$("medicineImagePreview");if(preview){preview.innerHTML="";preview.classList.add("hidden");}const picker=$("medicineImagePicker");if(picker)picker.classList.remove("has-image");const change=$("changeMedicineImage");if(change)change.innerHTML='<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M20 16.5v2A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5v-2"/></svg><span>Upload image</span>';}
@@ -423,6 +423,19 @@ function renderMedicines(filter=""){
  if(!filtered.length){if(medicineModeEnabled)list.append(emptyAction(filter?"Medicine not found":"No medicines added yet",filter?"＋ Add new medicine":"＋ Add medicine",filter.trim()));else{const empty=document.createElement("div");empty.className="empty-state";const title=document.createElement("b");title.textContent=filter?"Medicine not found":"No medicines available";empty.append(title);list.append(empty);}}
  const more=$("loadMoreMedicines");if(more){const remaining=filtered.length-visible.length;more.classList.toggle("hidden",remaining<=0);more.textContent=remaining>0?"Load More · "+Math.min(9,remaining)+" more":"Load More";}
 }
+function packVariant(m,pack){return {...m,price:pack.price,unit:pack.unit||m.unit,image:pack.image||m.image,packId:pack.id,packName:pack.name,displayName:m.name+" ("+(pack.name||"packing")+")"};}
+function choosePacking(m,title,onPick){
+ const packs=activePacks(m);if(packs.length<2){onPick(m);return;}
+ const box=document.createElement("div");box.className="pack-picker";const lab=document.createElement("p");lab.className="pack-picker-label";lab.textContent="Which packing are you giving?";box.append(lab);
+ packs.slice().sort((x,y)=>(y.isCurrent-x.isCurrent)||(y.createdAt||0)-(x.createdAt||0)).forEach(pack=>{
+  const b=document.createElement("button");b.type="button";b.className="pack-option";
+  const im=pack.image?document.createElement("img"):document.createElement("span");im.className="pack-option-image";if(pack.image){im.src=pack.image;im.alt="";}else im.textContent="✚";
+  const t=document.createElement("span");t.className="pack-option-text";const n=document.createElement("b");n.textContent=pack.name||"Packing";const s=document.createElement("small");s.textContent=(pack.unit||"Unit")+" · "+medicinePriceText(pack.price);t.append(n,s);
+  b.append(im,t);b.onclick=()=>{closeAppModal();setTimeout(()=>onPick(packVariant(m,pack)),0);};box.append(b);
+ });
+ openAppModal(box,title,m.name,"quantity");
+ setTimeout(()=>box.querySelector(".pack-option")?.focus(),0);
+}
 function askBillQuantity(m){
  if(!m||typeof m!=="object")return;bill=asArray(bill).filter(x=>x&&typeof x==="object");
  const box=document.createElement("div");box.className="quantity-prompt";
@@ -432,16 +445,16 @@ function askBillQuantity(m){
  const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary";cancel.textContent="Cancel";
  const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="Add medicine";
  actions.append(cancel,add);box.append(label,input,actions);
- openAppModal(box,"Add Medicine",m.name+" · "+medicinePriceText(m.price??m.tabletPrice),"quantity");
+ openAppModal(box,"Add Medicine",(m.displayName||m.name)+" · "+medicinePriceText(m.price??m.tabletPrice),"quantity");
  const finish=()=>closeAppModal();
  cancel.onclick=finish;
  add.onclick=()=>{
   const qty=Math.floor(Number(input.value));
   if(!Number.isFinite(qty)||qty<1){input.focus();return;}
-  const existing=bill.find(x=>x.id===m.id);
+  const existing=bill.find(x=>x.id===m.id&&(x.packId||"")===(m.packId||""));
   if(existing)existing.qty+=qty;
-  else bill.push({id:m.id,name:m.name,unit:m.unit||"Tablet",qty,price:Number(m.price??m.tabletPrice)||0,roundingAllowed:m.roundingAllowed===true,adjustment:0});
-  clearMedicineRounding();renderBill();persistActiveDraft().catch(console.warn);notify(m.name+" added to bill","success",2400);$("billSearch").value="";renderBillSearch("");finish();
+  else bill.push({id:m.id,...(m.packId?{packId:m.packId}:{}),name:m.displayName||m.name,unit:m.unit||"Tablet",qty,price:Number(m.price??m.tabletPrice)||0,roundingAllowed:m.roundingAllowed===true,adjustment:0});
+  clearMedicineRounding();renderBill();persistActiveDraft().catch(console.warn);notify((m.displayName||m.name)+" added to bill","success",2400);$("billSearch").value="";renderBillSearch("");finish();
   setTimeout(()=>{if($("billingPage")&&!$("billingPage").classList.contains("hidden")&&$("appModal").classList.contains("hidden")){$("billSearch").focus();$("billSearch").select();}},80);
  };
  input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();add.click();}});
@@ -461,7 +474,7 @@ function renderBillSearch(q=""){
   const meta=info.querySelector("small");meta.textContent=(m.unit||"Tablet")+" · "+medicinePriceText(m.price??m.tabletPrice);
   const tagQuery=String(q||"").trim().toLowerCase();if(tagQuery){asArray(m.tags).filter(tag=>String(tag||"").toLowerCase().includes(tagQuery)).forEach(tag=>{const chip=document.createElement("span");chip.className="medicine-tag";appendSearchHighlight(chip,tag,q);info.append(chip);});}
   const btn=document.createElement("button");btn.type="button";btn.className="tiny add-bill";btn.innerHTML='<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add</span>';
-  btn.onclick=()=>{notify(m.name+" selected","info",2200);askBillQuantity(m);};
+  btn.onclick=()=>{notify(m.name+" selected","info",2200);choosePacking(m,"Add Medicine",askBillQuantity);};
   row.append(image,info,btn);list.append(row);
  });
  if(!matches.length){
@@ -724,16 +737,16 @@ async function saveMedicineInner(e){
  if(file&&file.size>8*1024*1024){alert("Image must be 8 MB or smaller.");return;}
  if(file&&!imageDraft)imageDraft=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
  const unit=$("medicineUnit").value,price=Math.max(0,Number($("medicinePrice").value)||0);let packs=old?normalizeMedicine(old).packagings.slice():[];
- if(!old){if(imageDraft)packs=[{id:crypto.randomUUID(),name:"Current Packing",unit,price,image:imageDraft,createdAt:Date.now(),isCurrent:true}];}
+ if(!old){if(imageDraft)packs=[{id:crypto.randomUUID(),name:"Current Packing",unit,price,image:imageDraft,createdAt:Date.now(),isCurrent:true,active:true}];}
  else if(mode==="new"){
   if(!imageDraft){notify("Upload an image for the new packing first.","warning");$("medicineImage").click();return;}
   const label=$("newPackingName").value.trim(),priceText=$("newPackingPrice").value.trim(),newUnit=$("newPackingUnit").value,newPrice=Number(priceText);
   if(!label){notify("Enter a name for the new packing.","warning");$("newPackingName").focus();return;}
   if(!priceText||!Number.isFinite(newPrice)||newPrice<0){notify("Enter a valid new packing price.","warning");$("newPackingPrice").focus();return;}
-  const current=packs.find(p=>p.isCurrent);if(current)current.isCurrent=false;
-  if(!current&&old.image)packs.unshift({id:crypto.randomUUID(),name:"Previous Packing",unit:old.unit,price:old.price,image:old.image,createdAt:Date.now(),isCurrent:false});
-  packs.push({id:crypto.randomUUID(),name:label,unit:newUnit,price:newPrice,image:imageDraft,createdAt:Date.now(),isCurrent:true});
- }else if(imageDraft){let current=packs.find(p=>p.isCurrent);if(!current){current={id:crypto.randomUUID(),name:"Current Packing",unit,price,image:"",createdAt:Date.now(),isCurrent:true};packs.push(current);}current.image=imageDraft;}
+  const current=packs.find(p=>p.isCurrent),keepOld=$("keepOldPackingActive")?.checked===true;if(current){current.isCurrent=false;current.active=keepOld;}
+  if(!current&&old.image)packs.unshift({id:crypto.randomUUID(),name:"Previous Packing",unit:old.unit,price:old.price,image:old.image,createdAt:Date.now(),isCurrent:false,active:keepOld});
+  packs.push({id:crypto.randomUUID(),name:label,unit:newUnit,price:newPrice,image:imageDraft,createdAt:Date.now(),isCurrent:true,active:true});
+ }else if(imageDraft){let current=packs.find(p=>p.isCurrent);if(!current){current={id:crypto.randomUUID(),name:"Current Packing",unit,price,image:"",createdAt:Date.now(),isCurrent:true,active:true};packs.push(current);}current.image=imageDraft;}
  const current=packs.find(p=>p.isCurrent);
  if(current&&mode!=="new"){current.price=price;current.unit=unit;}
  const m={id,name:$("medicineName").value.trim(),tags:[...new Set($("medicineTags").value.split(",").map(x=>x.trim()).filter(Boolean))],roundingAllowed:$("roundingAllowed").checked,unit:current?.unit||unit,price:current?Number(current.price)||0:price,image:current?.image||old?.image||"",packagings:packs,createdAt:Number(current?.createdAt)||Number(current?.updatedAt)||Date.now(),updatedAt:Date.now()};
@@ -741,18 +754,34 @@ async function saveMedicineInner(e){
  renderMedicines($("medicineSearch").value);$("medicineForm").reset();$("medicineId").value="";resetMedicineImagePreview();$("medicineForm").querySelector('button[type="submit"]').textContent="Save medicine";closeAppModal();show("medicineForm",false);
  await reportQueuedWrite(id,"medicines",old?"Medicine updated":"Medicine saved");
 }
+function activePacks(m){const p=asArray(m?.packagings).filter(x=>x&&x.active!==false);return p;}
 function renderMedicinePackagings(m){
- const root=$("medicinePackagings");if(!root)return;root.replaceChildren();const packs=asArray(m?.packagings).filter(p=>p&&!p.isCurrent);
- if(!m||!packs.length){root.classList.add("hidden");return;}root.classList.remove("hidden");const heading=document.createElement("h4");heading.textContent="Saved previous packings";root.append(heading);
- packs.slice().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).forEach(pack=>{
-  const card=document.createElement("article");card.className="packing-history-card";const img=pack.image?document.createElement("img"):document.createElement("div");img.className="packing-history-image";
+ const root=$("medicinePackagings");if(!root)return;root.replaceChildren();const all=asArray(m?.packagings);
+ if(!m||all.length<2){root.classList.add("hidden");return;}root.classList.remove("hidden");
+ const inUse=all.filter(p=>p.active!==false).length;const heading=document.createElement("h4");heading.textContent="Packings · "+all.length+" saved, "+inUse+" in use";root.append(heading);
+ const hint=document.createElement("small");hint.className="packing-list-hint";hint.textContent="In use = shown at billing. Finished = hidden from billing but kept saved. Main = the packing shown on the medicine card.";root.append(hint);
+ const save=async(fn,msg)=>{const live=medicines.find(x=>x.id===m.id);if(!live)return;const next=normalizeMedicine(live);if(fn(next)===false)return;const c=next.packagings.find(p=>p.isCurrent);if(c){next.unit=c.unit;next.price=c.price;next.image=c.image||"";}await persistMedicinePackingChange(normalizeMedicine(next),msg);};
+ all.slice().sort((a,b)=>(b.isCurrent-a.isCurrent)||((b.active!==false)-(a.active!==false))||(b.createdAt||0)-(a.createdAt||0)).forEach(pack=>{
+  const on=pack.active!==false;
+  const card=document.createElement("article");card.className="packing-history-card"+(on?" pack-on":" pack-off");const img=pack.image?document.createElement("img"):document.createElement("div");img.className="packing-history-image";
   if(pack.image){img.src=pack.image;img.alt=pack.name;img.loading="lazy";}else img.textContent="✚";
-  const info=document.createElement("div");info.className="packing-history-info";const name=document.createElement("b");name.textContent=pack.name||"Previous Packing";const meta=document.createElement("small");meta.textContent=(pack.unit||"Unit")+" · "+medicinePriceText(pack.price);
-  const actions=document.createElement("div");actions.className="packing-history-actions";const use=document.createElement("button");use.type="button";use.className="secondary";use.textContent="Use this packing";
-  use.onclick=async()=>{const live=medicines.find(x=>x.id===m.id);if(!live)return;const next=normalizeMedicine(live),selected=next.packagings.find(p=>p.id===pack.id),current=next.packagings.find(p=>p.isCurrent);if(!selected)return;if(current)current.isCurrent=false;selected.isCurrent=true;next.unit=selected.unit;next.price=selected.price;next.image=selected.image||"";await persistMedicinePackingChange(next,"Packing switched. Billing will use its saved price.");};
-  const del=document.createElement("button");del.type="button";del.className="tiny danger";del.textContent="Delete";
-  del.onclick=async()=>{if(!await confirmAction("Delete saved packing","Delete this saved packing image and its saved price? This cannot be undone.","Delete packing"))return;const live=medicines.find(x=>x.id===m.id);if(!live)return;const next=normalizeMedicine(live);next.packagings=next.packagings.filter(p=>p.id!==pack.id);await persistMedicinePackingChange(next,"Saved packing deleted.");};
-  actions.append(use,del);info.append(name,meta,actions);card.append(img,info);root.append(card);
+  const info=document.createElement("div");info.className="packing-history-info";const name=document.createElement("b");name.textContent=pack.name||"Packing";
+  const chips=document.createElement("span");chips.className="pack-chips";const st=document.createElement("em");st.className="pack-chip "+(on?"on":"off");st.textContent=on?"In use":"Finished";chips.append(st);if(pack.isCurrent){const mn=document.createElement("em");mn.className="pack-chip ismain";mn.textContent="Main";chips.append(mn);}
+  const meta=document.createElement("small");meta.textContent=(pack.unit||"Unit")+" · "+medicinePriceText(pack.price);
+  const actions=document.createElement("div");actions.className="packing-history-actions";
+  const tog=document.createElement("button");tog.type="button";tog.className="secondary";tog.textContent=on?"Mark finished":"Mark in use";
+  tog.onclick=()=>save(next=>{const p=next.packagings.find(x=>x.id===pack.id);if(!p)return false;if(on){const other=next.packagings.find(x=>x.id!==pack.id&&x.active!==false);if(!other){notify("At least one packing must stay in use.","warning");return false;}p.active=false;if(p.isCurrent){p.isCurrent=false;other.isCurrent=true;}}else p.active=true;},on?"Packing marked finished. It will not show in billing.":"Packing is in use again.");
+  actions.append(tog);
+  if(on&&!pack.isCurrent){const mk=document.createElement("button");mk.type="button";mk.className="secondary";mk.textContent="Make main";mk.onclick=()=>save(next=>{next.packagings.forEach(p=>{p.isCurrent=p.id===pack.id;});},"Main packing changed.");actions.append(mk);}
+  if(!pack.isCurrent){
+   const pr=document.createElement("input");pr.type="number";pr.min="0";pr.step="1";pr.value=pack.price;pr.className="pack-price-input";pr.setAttribute("aria-label","Price for "+(pack.name||"packing"));
+   pr.onchange=()=>{const v=Number(pr.value);if(!Number.isFinite(v)||v<0){pr.value=pack.price;return;}save(next=>{const p=next.packagings.find(x=>x.id===pack.id);if(!p)return false;p.price=v;},"Packing price updated.");};
+   const pl=document.createElement("label");pl.className="pack-price";pl.append(document.createTextNode("Rs. "),pr);info.append(name,chips,meta,pl,actions);
+   const del=document.createElement("button");del.type="button";del.className="tiny danger";del.textContent="Delete";
+   del.onclick=async()=>{if(!await confirmAction("Delete saved packing","Delete this saved packing image and its saved price? This cannot be undone.","Delete packing"))return;save(next=>{next.packagings=next.packagings.filter(p=>p.id!==pack.id);if(!next.packagings.some(p=>p.active!==false)){notify("At least one packing must stay in use.","warning");return false;}},"Saved packing deleted.");};
+   actions.append(del);
+  }else info.append(name,chips,meta,actions);
+  card.append(img,info);root.append(card);
  });
 }
 async function persistMedicinePackingChange(m,message){m.updatedAt=Date.now();medicines=medicines.map(x=>x.id===m.id?m:x);await localDB.put("medicines",m);await queueChange(m.id,"set",m);$("medicineUnit").value=m.unit;$("medicinePrice").value=m.price;if(m.image)showMedicineImagePreview(m.image);else resetMedicineImagePreview();renderMedicinePackagings(m);renderMedicines($("medicineSearch").value);await reportQueuedWrite(m.id,"medicines",message);}
@@ -821,7 +850,7 @@ $("showLogin").onclick=()=>{show("registerForm",false);show("loginForm",true);$(
 $("registerForm").onsubmit=async e=>{e.preventDefault();const name=$("registerName").value.trim(),email=$("registerEmail").value.trim(),password=$("registerPassword").value,confirm=$("confirmPassword").value;if(password.length<6){$("registerMessage").textContent="Password must be at least 6 characters.";return;}if(password!==confirm){$("registerMessage").textContent="Passwords do not match.";return;}$("registerMessage").textContent="";setAuthLoading("registerSubmit",true,"Creating account…");try{const credential=await createUserWithEmailAndPassword(auth,email,password);if(name)await updateProfile(credential.user,{displayName:name});$("registerMessage").textContent="Account created successfully.";}catch(err){$("registerMessage").textContent=authError(err);}finally{setAuthLoading("registerSubmit",false);}};
 $("forgotPassword").onclick=async()=>{const email=$("email").value.trim();if(!email){$("loginMessage").textContent="Enter your email address first, then select Forgot password.";return;}try{await sendPasswordResetEmail(auth,email);$("loginMessage").textContent="Password reset email sent. Check your inbox.";}catch(err){$("loginMessage").textContent=authError(err);}};
 const stock=createStock({$,notify,openAppModal,closeAppModal,confirmAction,medicines:()=>medicines,editMode:()=>medicineModeEnabled,uid:()=>currentUser?.uid,localDB:()=>localDB,db,collection,doc,setDoc,onSnapshot,runTransaction,increment,query,where,queue:(id,type,data,coll)=>queueChange(id,type,data,coll),flush:()=>flushQueue()});
-onAuthStateChanged(auth,async user=>{const transition=++authTransition;currentUser=user;if(user){setupRecoveryAdmin(user);await openUserDB(user.uid);if(transition!==authTransition||!localDB||currentUser?.uid!==user.uid)return;const dbRef=localDB;try{await ensureAccountEpoch(user.uid,dbRef);if(transition!==authTransition||localDB!==dbRef)return;const savedEditPassword=await dbRef.get("meta","medicineEditPassword");medicineModeEnabled=!!savedEditPassword&&(await dbRef.get("meta","medicineModeEnabled"))!==false;const editToggle=$("medicineEditMode");if(editToggle)editToggle.checked=medicineModeEnabled;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();const activeDraft=await dbRef.get("meta","activeBillDraft");if(activeDraft){bill=asArray(activeDraft.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=activeDraft.patientName||"";$("tokenNumber").value=activeDraft.tokenNumber||"";$("discount").value=String(activeDraft.discount||0);roundingApplied=Number(activeDraft.roundingApplied)||0;roundingBase=activeDraft.roundingBase??null;setDiscountEditor(Number(activeDraft.discount)>0);renderBill();}const activeRefund=await dbRef.get("meta","activeRefundDraft");if(activeRefund){refundDraftLoaded=false;await loadRefundDraft();}}catch(err){console.error("Account initialization blocked:",err);if(transition!==authTransition||localDB!==dbRef)return;const networkFailure=!navigator.onLine||["unavailable","deadline-exceeded","auth/network-request-failed"].includes(err?.code);syncBlocked=!networkFailure;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;try{await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();}catch(localErr){console.warn("Local-only startup failed:",localErr);}notify(networkFailure?"Local records opened offline; cloud version check will retry when internet returns.":"Local records opened, but cloud sync is paused until Firebase rules and account version setup are deployed: "+(err?.message||"check Firebase"),"warning",7000);status();return;}if(transition!==authTransition||localDB!==dbRef)return;if(unsubscribe)unsubscribe();if(navigator.onLine){startCloudSync(user);startBillingHistory();flushQueue().catch(err=>console.warn("Pending sync will retry:",err));}status();}else{setupRecoveryAdmin(null);show("loginView",true);show("appView",false);if(unsubscribe){unsubscribe();unsubscribe=null;}if(historyUnsubscribe){historyUnsubscribe();historyUnsubscribe=null;}stock.stop();if(localDB){localDB.close();localDB=null;}resetAccountMemory();accountEpoch="";syncBlocked=false;}});
+onAuthStateChanged(auth,async user=>{const transition=++authTransition;currentUser=user;if(user){setupRecoveryAdmin(user);await openUserDB(user.uid);if(transition!==authTransition||!localDB||currentUser?.uid!==user.uid)return;const dbRef=localDB;try{await ensureAccountEpoch(user.uid,dbRef);if(transition!==authTransition||localDB!==dbRef)return;const savedEditPassword=await dbRef.get("meta","medicineEditPassword");medicineModeEnabled=!!savedEditPassword&&(await dbRef.get("meta","medicineModeEnabled"))!==false&&Number(await dbRef.get("meta","medicineModeUntil"))>Date.now();if(!medicineModeEnabled)await dbRef.put("meta",false,"medicineModeEnabled").catch(()=>{});const editToggle=$("medicineEditMode");if(editToggle)editToggle.checked=medicineModeEnabled;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();const activeDraft=await dbRef.get("meta","activeBillDraft");if(activeDraft){bill=asArray(activeDraft.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=activeDraft.patientName||"";$("tokenNumber").value=activeDraft.tokenNumber||"";$("discount").value=String(activeDraft.discount||0);roundingApplied=Number(activeDraft.roundingApplied)||0;roundingBase=activeDraft.roundingBase??null;setDiscountEditor(Number(activeDraft.discount)>0);renderBill();}const activeRefund=await dbRef.get("meta","activeRefundDraft");if(activeRefund){refundDraftLoaded=false;await loadRefundDraft();}}catch(err){console.error("Account initialization blocked:",err);if(transition!==authTransition||localDB!==dbRef)return;const networkFailure=!navigator.onLine||["unavailable","deadline-exceeded","auth/network-request-failed"].includes(err?.code);syncBlocked=!networkFailure;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;try{await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();}catch(localErr){console.warn("Local-only startup failed:",localErr);}notify(networkFailure?"Local records opened offline; cloud version check will retry when internet returns.":"Local records opened, but cloud sync is paused until Firebase rules and account version setup are deployed: "+(err?.message||"check Firebase"),"warning",7000);status();return;}if(transition!==authTransition||localDB!==dbRef)return;if(unsubscribe)unsubscribe();if(navigator.onLine){startCloudSync(user);startBillingHistory();flushQueue().catch(err=>console.warn("Pending sync will retry:",err));}status();}else{setupRecoveryAdmin(null);show("loginView",true);show("appView",false);if(unsubscribe){unsubscribe();unsubscribe=null;}if(historyUnsubscribe){historyUnsubscribe();historyUnsubscribe=null;}stock.stop();if(localDB){localDB.close();localDB=null;}resetAccountMemory();accountEpoch="";syncBlocked=false;}});
 
 $("deleteMedicinesBtn").onclick=()=>{
  if(!currentUser||!localDB)return;
@@ -942,7 +971,10 @@ function afterRefundAdd(target){
  const id=target===refundReturns?"refundReturnSearch":"refundNewSearch";
  setTimeout(()=>{if($("appModal").classList.contains("hidden")){$(id)?.focus();}},80);
 }
-function addRefundMedicine(target,medicine){
+function addRefundMedicine(target,med0){
+ choosePacking(med0,target===refundReturns?"Returned medicine":"New medicine",v=>addRefundMedicineQty(target,v));
+}
+function addRefundMedicineQty(target,medicine){
  const box=document.createElement("div");box.className="quantity-prompt";
  const label=document.createElement("label");label.textContent="Quantity";
  const input=document.createElement("input");input.type="number";input.min="1";input.step="1";input.value="1";input.inputMode="numeric";input.className="quantity-prompt-input";
@@ -950,13 +982,13 @@ function addRefundMedicine(target,medicine){
  const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary";cancel.textContent="Cancel";
  const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="Add";
  actions.append(cancel,add);box.append(label,input,actions);
- openAppModal(box,target===refundReturns?"Returned medicine":"New medicine",medicine.name+" · "+medicinePriceText(medicine.price),"quantity");
+ openAppModal(box,target===refundReturns?"Returned medicine":"New medicine",(medicine.displayName||medicine.name)+" · "+medicinePriceText(medicine.price),"quantity");
  cancel.onclick=()=>closeAppModal();
  add.onclick=()=>{
   const qty=Math.floor(Number(input.value));if(!Number.isFinite(qty)||qty<1){input.focus();return;}
-  const existing=target.find(x=>x.medicineId===medicine.id&&x.kind!=="custom");
+  const existing=target.find(x=>x.medicineId===medicine.id&&x.kind!=="custom"&&(x.packId||"")===(medicine.packId||""));
   if(existing)existing.quantity+=qty;
-  else target.push({id:crypto.randomUUID(),medicineId:medicine.id,kind:"medicine",name:medicine.name,unit:medicine.unit||"Tablet",quantity:qty,unitPrice:Math.max(0,Number(medicine.price)||0)});
+  else target.push({id:crypto.randomUUID(),medicineId:medicine.id,...(medicine.packId?{packId:medicine.packId}:{}),kind:"medicine",name:medicine.displayName||medicine.name,unit:medicine.unit||"Tablet",quantity:qty,unitPrice:Math.max(0,Number(medicine.price)||0)});
   closeAppModal();afterRefundAdd(target);
  };
  input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();add.click();}});
@@ -1126,7 +1158,7 @@ async function buildBillSnapshot(){
  const discount=Math.min(subtotal,Math.max(0,Number($("discount").value)||0));
  const rounding=bill.reduce((sum,item)=>sum+(item.kind==="custom"?0:(Number(item.adjustment)||0)),0);
  const finalTotal=Math.max(0,subtotal-discount)+rounding;
- const adjustedItems=bill.map(item=>{const quantity=Math.max(1,Number(item.qty)||1),lineTotal=billItemTotal(item);return {kind:item.kind==="custom"?"custom":"medicine",...(item.kind==="custom"?{}:{medicineId:item.id}),name:item.name,unit:item.unit||"",quantity,unitPrice:Number(item.price)||0,originalUnitPrice:Number(item.price)||0,isFixedCharge:item.kind==="custom"&&item.isFixedCharge===true,lineAdjustment:item.kind==="custom"?0:(Number(item.adjustment)||0),roundingAllowed:item.kind!=="custom"&&item.roundingAllowed===true,lineTotal};});
+ const adjustedItems=bill.map(item=>{const quantity=Math.max(1,Number(item.qty)||1),lineTotal=billItemTotal(item);return {kind:item.kind==="custom"?"custom":"medicine",...(item.kind==="custom"?{}:{medicineId:item.id,...(item.packId?{packingId:item.packId}:{})}),name:item.name,unit:item.unit||"",quantity,unitPrice:Number(item.price)||0,originalUnitPrice:Number(item.price)||0,isFixedCharge:item.kind==="custom"&&item.isFixedCharge===true,lineAdjustment:item.kind==="custom"?0:(Number(item.adjustment)||0),roundingAllowed:item.kind!=="custom"&&item.roundingAllowed===true,lineTotal};});
  const now=new Date();
  const previous=editingBillId?savedBills.find(x=>x.id===editingBillId):null;
  const receiptNumber=previous?.receiptNumber||await nextBillNumber();
@@ -1215,7 +1247,7 @@ function beginBillEdit(item){
  if(!billEditAllowed(item)){alert("This bill is locked after 1 hour.");renderBillingHistory();return;}
  editingBillId=item.id;editingBillCreatedAt=Number(item.createdAtMillis)||Date.now();
  $("patientName").value=item.patientName||"";$("tokenNumber").value=item.age||"";$("discount").value=Number(item.discount)||0;setDiscountEditor(Number(item.discount)>0);
- bill=asArray(item.items).filter(line=>line&&typeof line==="object").map(line=>({id:line.medicineId||crypto.randomUUID(),kind:line.kind==="custom"?"custom":"medicine",name:line.name,unit:line.unit||(line.kind==="custom"?"Charge":"Piece"),qty:Number(line.quantity)||1,price:Number(line.originalUnitPrice??line.unitPrice)||0,isFixedCharge:line.kind==="custom"&&line.isFixedCharge===true,roundingAllowed:line.kind!=="custom"&&line.roundingAllowed===true,adjustment:line.kind==="custom"?0:(Number(line.lineAdjustment)||0)}));
+ bill=asArray(item.items).filter(line=>line&&typeof line==="object").map(line=>({id:line.medicineId||crypto.randomUUID(),...(line.packingId?{packId:line.packingId}:{}),kind:line.kind==="custom"?"custom":"medicine",name:line.name,unit:line.unit||(line.kind==="custom"?"Charge":"Piece"),qty:Number(line.quantity)||1,price:Number(line.originalUnitPrice??line.unitPrice)||0,isFixedCharge:line.kind==="custom"&&line.isFixedCharge===true,roundingAllowed:line.kind!=="custom"&&line.roundingAllowed===true,adjustment:line.kind==="custom"?0:(Number(line.lineAdjustment)||0)}));
  $("saveBill").textContent="Update";$("printBill").textContent="Update & Print";$("billMessage").textContent="";
  showEditBanner(item);
  renderBill();$("billMessage").textContent="";
@@ -1467,12 +1499,25 @@ async function enableMedicineEditMode(){
  const record=await getEditModeRecord();
  const ok=await editModePasswordDialog(!record);
  if(!ok){$("medicineEditMode").checked=false;medicineModeEnabled=false;await localDB.put("meta",false,"medicineModeEnabled");renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");return;}
- medicineModeEnabled=true;$("medicineEditMode").checked=true;await localDB.put("meta",true,"medicineModeEnabled");renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");
+ medicineModeEnabled=true;$("medicineEditMode").checked=true;await localDB.put("meta",true,"medicineModeEnabled");{const mins=Number($("editModeDuration")?.value)||120;medicineModeUntil=Date.now()+mins*60000;await localDB.put("meta",medicineModeUntil,"medicineModeUntil");}updateEditModeRemaining();renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");
 }
 $("medicineEditMode").onchange=async()=>{
  if($("medicineEditMode").checked){$("medicineEditMode").checked=false;await enableMedicineEditMode();return;}
- medicineModeEnabled=false;await localDB.put("meta",false,"medicineModeEnabled");if(modalKind==="medicine")closeMedicineModal();renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");
+ medicineModeEnabled=false;await localDB.put("meta",false,"medicineModeEnabled");if(modalKind==="medicine")closeMedicineModal();renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");updateEditModeRemaining();
 };
+let medicineModeUntil=0;
+try{const d=localStorage.getItem("editModeDuration");if(d&&$("editModeDuration"))$("editModeDuration").value=d;}catch{}
+$("editModeDuration")?.addEventListener("change",()=>{try{localStorage.setItem("editModeDuration",$("editModeDuration").value);}catch{}if(medicineModeEnabled&&localDB){medicineModeUntil=Date.now()+(Number($("editModeDuration").value)||120)*60000;localDB.put("meta",medicineModeUntil,"medicineModeUntil").catch(()=>{});updateEditModeRemaining();}});
+function updateEditModeRemaining(){const el=$("editModeRemaining");if(!el)return;if(!medicineModeEnabled){el.textContent="";return;}const tot=Math.max(1,Math.ceil((medicineModeUntil-Date.now())/60000)),h=Math.floor(tot/60),m=tot%60;el.textContent="Auto-off in "+(h?h+"h ":"")+m+"m";}
+async function editModeExpiryTick(){
+ if(!medicineModeEnabled||!localDB)return;
+ {try{medicineModeUntil=Number(await localDB.get("meta","medicineModeUntil"))||0;}catch{}if(!medicineModeUntil){medicineModeUntil=Date.now()+(Number($("editModeDuration")?.value)||120)*60000;localDB.put("meta",medicineModeUntil,"medicineModeUntil").catch(()=>{});}}
+ if(Date.now()<medicineModeUntil){updateEditModeRemaining();return;}
+ if(modalKind==="medicine")return;
+ medicineModeEnabled=false;$("medicineEditMode").checked=false;await localDB.put("meta",false,"medicineModeEnabled").catch(()=>{});renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");updateEditModeRemaining();notify("Edit mode turned off automatically. Turn it on again from Settings when needed.","info",6000);
+}
+setInterval(()=>{editModeExpiryTick().catch(()=>{});},20000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)editModeExpiryTick().catch(()=>{});});
 function showNewPackingFields(){const mode=$("medicineImageMode"),fields=$("newPackingFields"),hint=$("packingModeHint"),replaceTab=$("packingReplaceTab"),newTab=$("packingNewTab");if(mode&&fields){const isNew=mode.value==="new";fields.classList.toggle("hidden",!isNew);if(hint)hint.textContent=isNew?"A separate packing will be saved with its own name, unit, price and image. Your current packing will remain unchanged.":"Current packing image will be updated. Its name, unit and price will stay unchanged.";if(replaceTab){replaceTab.classList.toggle("active",!isNew);replaceTab.setAttribute("aria-pressed",String(!isNew));}if(newTab){newTab.classList.toggle("active",isNew);newTab.setAttribute("aria-pressed",String(isNew));}}}
 $("medicineImageMode").onchange=showNewPackingFields;
 $("packingReplaceTab").onclick=()=>{$("medicineImageMode").value="replace";showNewPackingFields();};
