@@ -426,11 +426,11 @@ function renderMedicines(filter=""){
 function packVariant(m,pack){return {...m,price:pack.price,unit:pack.unit||m.unit,image:pack.image||m.image,packId:pack.id,packName:pack.name,displayName:m.name+" ("+(pack.name||"packing")+")"};}
 function choosePacking(m,title,onPick){
  const packs=activePacks(m);if(packs.length<2){onPick(m);return;}
- const box=document.createElement("div");box.className="pack-picker";const lab=document.createElement("p");lab.className="pack-picker-label";lab.textContent="Which packing are you giving?";box.append(lab);
+ const box=document.createElement("div");box.className="pack-picker";const lab=document.createElement("p");lab.className="pack-picker-label";lab.textContent="Choose packing";box.append(lab);
  packs.slice().sort((x,y)=>(y.isCurrent-x.isCurrent)||(y.createdAt||0)-(x.createdAt||0)).forEach(pack=>{
   const b=document.createElement("button");b.type="button";b.className="pack-option";
   const im=pack.image?document.createElement("img"):document.createElement("span");im.className="pack-option-image";if(pack.image){im.src=pack.image;im.alt="";}else im.textContent="✚";
-  const t=document.createElement("span");t.className="pack-option-text";const n=document.createElement("b");n.textContent=pack.name||"Packing";const s=document.createElement("small");s.textContent=(pack.unit||"Unit")+" · "+medicinePriceText(pack.price);t.append(n,s);
+  const t=document.createElement("span");t.className="pack-option-text";const n=document.createElement("b");n.textContent=(pack.name||"Packing")+" · "+(pack.unit||"Unit");const s=document.createElement("small");s.textContent=medicinePriceText(pack.price);t.append(n,s);
   b.append(im,t);b.onclick=()=>{closeAppModal();setTimeout(()=>onPick(packVariant(m,pack)),0);};box.append(b);
  });
  openAppModal(box,title,m.name,"quantity");

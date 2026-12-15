@@ -592,11 +592,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none!imp
 .pack-chip.on{background:#dff3e6;color:#1d6b3f}.pack-chip.off{background:#ececec;color:#666}.pack-chip.ismain{background:#e4ecff;color:#2c4fa3}
 .pack-price{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#35523f}
 .pack-price-input{width:90px!important;min-height:34px!important;padding:4px 8px!important}
-.pack-picker{display:grid;gap:10px}.pack-picker-label{margin:0 0 2px;font-weight:700;color:#2c3e33}
-.pack-option{display:flex;align-items:center;gap:14px;width:100%;padding:12px;border:1.5px solid #d6e5dc;border-radius:16px;background:#fff;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.pack-picker{display:grid;gap:6px}.pack-picker-label{margin:0 0 2px;font-size:13px;font-weight:700;color:#5b6f62}
+.pack-option{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid #d6e5dc;border-radius:12px;background:#fff;text-align:left;cursor:pointer;font:inherit;color:inherit;min-height:0}
 .pack-option:hover,.pack-option:focus-visible{border-color:#2e8a5c;background:#f3faf6}
-.pack-option-image{flex:none;width:64px;height:64px;border-radius:12px;object-fit:cover;background:#eef5f0;display:grid;place-items:center;color:#7a9a86;font-size:22px}
-.pack-option-text{display:grid;gap:2px}.pack-option-text b{font-size:16px}.pack-option-text small{font-size:14px;color:#2e6b4a;font-weight:700}
+.pack-option-image{flex:none;width:36px;height:36px;border-radius:8px;object-fit:cover;background:#eef5f0;display:grid;place-items:center;color:#7a9a86;font-size:15px}
+.pack-option-text{display:flex;flex:1;min-width:0;align-items:baseline;justify-content:space-between;gap:10px}.pack-option-text b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pack-option-text small{flex:none;font-size:13px;color:#2e6b4a;font-weight:800}
+#appModalDialog:has(.pack-picker){max-width:380px}
 .edit-remaining{display:block;margin-top:4px;font-weight:700;color:#2e6b4a}
 </style></head>
 <body>

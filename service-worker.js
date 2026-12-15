@@ -1,4 +1,4 @@
-const CACHE_NAME = "friends-pharmacy-v137";
+const CACHE_NAME = "friends-pharmacy-v138";
 const APP_SHELL = [
   "./",
   "./index.html",
