@@ -195,13 +195,25 @@ async function inlineImage(dataUrl){
  for(const [side,quality] of [[720,.7],[480,.6],[320,.5]]){const small=await shrinkDataUrl(dataUrl,side,quality);if(small&&small.length<=150000)return small;}
  return "";
 }
+// Append-only safety copy of every medicine change (rules: create only, never update/delete). Best effort: never blocks syncing.
+async function logMedicineHistory(ownerUid,job,action,data,target){
+ try{
+  let snap=data;
+  if(!snap){const cur=await getDoc(target);snap=cur.exists()?cur.data():null;}
+  if(!snap)return;
+  const slim=JSON.parse(JSON.stringify(snap,(k,v)=>(k==="image"||k==="imageUrl"||k==="imagePath")?undefined:v));
+  const text=JSON.stringify(slim);if(text.length>400000)return;
+  await setDoc(doc(db,"users",ownerUid,"medicineHistory",String(job.revision||crypto.randomUUID())),{medicineId:String(job.targetId||job.id||""),action,snapshot:slim,at:serverTimestamp()});
+ }catch(err){console.warn("Medicine history not saved (ignored):",err?.code||err);}
+}
 async function syncOneJob(job,ownerUid,dbRef,run){
  const group=job.collectionName||"medicines",targetId=job.targetId||job.id;
  if(group==="stockMoves"){await stock.syncMove(job,ownerUid);return {keep:false};}
  if(group==="stock"){await stock.syncConfig(job,ownerUid);return {keep:false};}
  const target=doc(db,"users",ownerUid,group,targetId);
  if(job.type==="delete"){
-  if(group==="bills"){const existing=await getDoc(target);if(existing.exists())await deleteDoc(target);}else await deleteDoc(target);
+  if(group==="bills"){const existing=await getDoc(target);if(existing.exists())await deleteDoc(target);}
+  else{if(group==="medicines")await logMedicineHistory(ownerUid,job,"delete",null,target);await deleteDoc(target);}
   return {keep:false};
  }
  if(group==="bills"){
@@ -210,7 +222,7 @@ async function syncOneJob(job,ownerUid,dbRef,run){
   return {keep:false};
  }
  if(group==="medicines"){
-  const m=cleanForFirestore(job.data);let imageFailed=false,imageError="";
+  const m=cleanForFirestore(job.data);await logMedicineHistory(ownerUid,job,"save",m,target);let imageFailed=false,imageError="";
   const upload=async(dataUrl,path)=>{
    if(USE_FIREBASE_STORAGE&&run.imageFailures<1&&Date.now()>=storageSkipUntil){
     syncRun.stage="uploading image…";updatePendingPanel();
@@ -850,7 +862,7 @@ $("showLogin").onclick=()=>{show("registerForm",false);show("loginForm",true);$(
 $("registerForm").onsubmit=async e=>{e.preventDefault();const name=$("registerName").value.trim(),email=$("registerEmail").value.trim(),password=$("registerPassword").value,confirm=$("confirmPassword").value;if(password.length<6){$("registerMessage").textContent="Password must be at least 6 characters.";return;}if(password!==confirm){$("registerMessage").textContent="Passwords do not match.";return;}$("registerMessage").textContent="";setAuthLoading("registerSubmit",true,"Creating account…");try{const credential=await createUserWithEmailAndPassword(auth,email,password);if(name)await updateProfile(credential.user,{displayName:name});$("registerMessage").textContent="Account created successfully.";}catch(err){$("registerMessage").textContent=authError(err);}finally{setAuthLoading("registerSubmit",false);}};
 $("forgotPassword").onclick=async()=>{const email=$("email").value.trim();if(!email){$("loginMessage").textContent="Enter your email address first, then select Forgot password.";return;}try{await sendPasswordResetEmail(auth,email);$("loginMessage").textContent="Password reset email sent. Check your inbox.";}catch(err){$("loginMessage").textContent=authError(err);}};
 const stock=createStock({$,notify,openAppModal,closeAppModal,confirmAction,medicines:()=>medicines,editMode:()=>medicineModeEnabled,uid:()=>currentUser?.uid,localDB:()=>localDB,db,collection,doc,setDoc,onSnapshot,runTransaction,increment,query,where,queue:(id,type,data,coll)=>queueChange(id,type,data,coll),flush:()=>flushQueue()});
-onAuthStateChanged(auth,async user=>{const transition=++authTransition;currentUser=user;if(user){setupRecoveryAdmin(user);await openUserDB(user.uid);if(transition!==authTransition||!localDB||currentUser?.uid!==user.uid)return;const dbRef=localDB;try{await ensureAccountEpoch(user.uid,dbRef);if(transition!==authTransition||localDB!==dbRef)return;const savedEditPassword=await dbRef.get("meta","medicineEditPassword");medicineModeEnabled=!!savedEditPassword&&(await dbRef.get("meta","medicineModeEnabled"))!==false&&Number(await dbRef.get("meta","medicineModeUntil"))>Date.now();if(!medicineModeEnabled)await dbRef.put("meta",false,"medicineModeEnabled").catch(()=>{});const editToggle=$("medicineEditMode");if(editToggle)editToggle.checked=medicineModeEnabled;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();const activeDraft=await dbRef.get("meta","activeBillDraft");if(activeDraft){bill=asArray(activeDraft.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=activeDraft.patientName||"";$("tokenNumber").value=activeDraft.tokenNumber||"";$("discount").value=String(activeDraft.discount||0);roundingApplied=Number(activeDraft.roundingApplied)||0;roundingBase=activeDraft.roundingBase??null;setDiscountEditor(Number(activeDraft.discount)>0);renderBill();}const activeRefund=await dbRef.get("meta","activeRefundDraft");if(activeRefund){refundDraftLoaded=false;await loadRefundDraft();}}catch(err){console.error("Account initialization blocked:",err);if(transition!==authTransition||localDB!==dbRef)return;const networkFailure=!navigator.onLine||["unavailable","deadline-exceeded","auth/network-request-failed"].includes(err?.code);syncBlocked=!networkFailure;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;try{await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();}catch(localErr){console.warn("Local-only startup failed:",localErr);}notify(networkFailure?"Local records opened offline; cloud version check will retry when internet returns.":"Local records opened, but cloud sync is paused until Firebase rules and account version setup are deployed: "+(err?.message||"check Firebase"),"warning",7000);status();return;}if(transition!==authTransition||localDB!==dbRef)return;if(unsubscribe)unsubscribe();if(navigator.onLine){startCloudSync(user);startBillingHistory();flushQueue().catch(err=>console.warn("Pending sync will retry:",err));}status();}else{setupRecoveryAdmin(null);show("loginView",true);show("appView",false);if(unsubscribe){unsubscribe();unsubscribe=null;}if(historyUnsubscribe){historyUnsubscribe();historyUnsubscribe=null;}stock.stop();if(localDB){localDB.close();localDB=null;}resetAccountMemory();accountEpoch="";syncBlocked=false;}});
+onAuthStateChanged(auth,async user=>{const transition=++authTransition;currentUser=user;if(user){setupRecoveryAdmin(user);await openUserDB(user.uid);if(transition!==authTransition||!localDB||currentUser?.uid!==user.uid)return;const dbRef=localDB;try{await ensureAccountEpoch(user.uid,dbRef);if(transition!==authTransition||localDB!==dbRef)return;const savedEditPassword=await dbRef.get("meta","medicineEditPassword");medicineModeEnabled=false;medicineModeUntil=0;await dbRef.put("meta",false,"medicineModeEnabled").catch(()=>{});const editToggle=$("medicineEditMode");if(editToggle)editToggle.checked=medicineModeEnabled;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();const activeDraft=await dbRef.get("meta","activeBillDraft");if(activeDraft){bill=asArray(activeDraft.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=activeDraft.patientName||"";$("tokenNumber").value=activeDraft.tokenNumber||"";$("discount").value=String(activeDraft.discount||0);roundingApplied=Number(activeDraft.roundingApplied)||0;roundingBase=activeDraft.roundingBase??null;setDiscountEditor(Number(activeDraft.discount)>0);renderBill();}const activeRefund=await dbRef.get("meta","activeRefundDraft");if(activeRefund){refundDraftLoaded=false;await loadRefundDraft();}}catch(err){console.error("Account initialization blocked:",err);if(transition!==authTransition||localDB!==dbRef)return;const networkFailure=!navigator.onLine||["unavailable","deadline-exceeded","auth/network-request-failed"].includes(err?.code);syncBlocked=!networkFailure;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;try{await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();}catch(localErr){console.warn("Local-only startup failed:",localErr);}notify(networkFailure?"Local records opened offline; cloud version check will retry when internet returns.":"Local records opened, but cloud sync is paused until Firebase rules and account version setup are deployed: "+(err?.message||"check Firebase"),"warning",7000);status();return;}if(transition!==authTransition||localDB!==dbRef)return;if(unsubscribe)unsubscribe();if(navigator.onLine){startCloudSync(user);startBillingHistory();flushQueue().catch(err=>console.warn("Pending sync will retry:",err));}status();}else{setupRecoveryAdmin(null);show("loginView",true);show("appView",false);if(unsubscribe){unsubscribe();unsubscribe=null;}if(historyUnsubscribe){historyUnsubscribe();historyUnsubscribe=null;}stock.stop();if(localDB){localDB.close();localDB=null;}resetAccountMemory();accountEpoch="";syncBlocked=false;}});
 
 $("deleteMedicinesBtn").onclick=()=>{
  if(!currentUser||!localDB)return;
@@ -1499,7 +1511,7 @@ async function enableMedicineEditMode(){
  const record=await getEditModeRecord();
  const ok=await editModePasswordDialog(!record);
  if(!ok){$("medicineEditMode").checked=false;medicineModeEnabled=false;await localDB.put("meta",false,"medicineModeEnabled");renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");return;}
- medicineModeEnabled=true;$("medicineEditMode").checked=true;await localDB.put("meta",true,"medicineModeEnabled");{const mins=Number($("editModeDuration")?.value)||120;medicineModeUntil=Date.now()+mins*60000;await localDB.put("meta",medicineModeUntil,"medicineModeUntil");}updateEditModeRemaining();renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");
+ medicineModeEnabled=true;$("medicineEditMode").checked=true;{const mins=Number($("editModeDuration")?.value)||120;medicineModeUntil=Date.now()+mins*60000;}updateEditModeRemaining();renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");
 }
 $("medicineEditMode").onchange=async()=>{
  if($("medicineEditMode").checked){$("medicineEditMode").checked=false;await enableMedicineEditMode();return;}
@@ -1507,11 +1519,10 @@ $("medicineEditMode").onchange=async()=>{
 };
 let medicineModeUntil=0;
 try{const d=localStorage.getItem("editModeDuration");if(d&&$("editModeDuration"))$("editModeDuration").value=d;}catch{}
-$("editModeDuration")?.addEventListener("change",()=>{try{localStorage.setItem("editModeDuration",$("editModeDuration").value);}catch{}if(medicineModeEnabled&&localDB){medicineModeUntil=Date.now()+(Number($("editModeDuration").value)||120)*60000;localDB.put("meta",medicineModeUntil,"medicineModeUntil").catch(()=>{});updateEditModeRemaining();}});
+$("editModeDuration")?.addEventListener("change",()=>{try{localStorage.setItem("editModeDuration",$("editModeDuration").value);}catch{}if(medicineModeEnabled){medicineModeUntil=Date.now()+(Number($("editModeDuration").value)||120)*60000;updateEditModeRemaining();}});
 function updateEditModeRemaining(){const el=$("editModeRemaining");if(!el)return;if(!medicineModeEnabled){el.textContent="";return;}const tot=Math.max(1,Math.ceil((medicineModeUntil-Date.now())/60000)),h=Math.floor(tot/60),m=tot%60;el.textContent="Auto-off in "+(h?h+"h ":"")+m+"m";}
 async function editModeExpiryTick(){
- if(!medicineModeEnabled||!localDB)return;
- {try{medicineModeUntil=Number(await localDB.get("meta","medicineModeUntil"))||0;}catch{}if(!medicineModeUntil){medicineModeUntil=Date.now()+(Number($("editModeDuration")?.value)||120)*60000;localDB.put("meta",medicineModeUntil,"medicineModeUntil").catch(()=>{});}}
+ if(!medicineModeEnabled)return;
  if(Date.now()<medicineModeUntil){updateEditModeRemaining();return;}
  if(modalKind==="medicine")return;
  medicineModeEnabled=false;$("medicineEditMode").checked=false;await localDB.put("meta",false,"medicineModeEnabled").catch(()=>{});renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");updateEditModeRemaining();notify("Edit mode turned off automatically. Turn it on again from Settings when needed.","info",6000);

@@ -116,19 +116,42 @@ service cloud.firestore { match /databases/{database}/documents {
     // Edit Mode password (salted PBKDF2 hash only) shared by all of the
     // owner's devices, so one password works everywhere.
     match /users/{userId}/meta/editModePassword {
+      // A new password can be created once. It can only be replaced or removed
+      // while the admin has an unexpired recovery approval for this user, so a
+      // shared cashier login cannot delete or swap the Edit Mode password.
+      function hasAdminApproval() {
+        return exists(/databases/$(database)/documents/editModeRecoveryApprovals/$(userId))
+          && get(/databases/$(database)/documents/editModeRecoveryApprovals/$(userId)).data.approved == true
+          && get(/databases/$(database)/documents/editModeRecoveryApprovals/$(userId)).data.expiresAt > request.time;
+      }
+      function validRecord() {
+        return request.resource.data.keys().hasOnly(['salt', 'hash', 'iterations', 'updatedAt'])
+          && request.resource.data.salt is string
+          && request.resource.data.salt.size() <= 64
+          && request.resource.data.hash is string
+          && request.resource.data.hash.size() <= 128
+          && request.resource.data.iterations is int
+          && request.resource.data.iterations >= 100000
+          && request.resource.data.iterations <= 1000000
+          && request.resource.data.updatedAt == request.time;
+      }
       allow get: if isOwner(userId);
-      allow create, update: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['salt', 'hash', 'iterations', 'updatedAt'])
-        && request.resource.data.salt is string
-        && request.resource.data.salt.size() <= 64
-        && request.resource.data.hash is string
-        && request.resource.data.hash.size() <= 128
-        && request.resource.data.iterations is int
-        && request.resource.data.iterations >= 100000
-        && request.resource.data.iterations <= 1000000
-        && request.resource.data.updatedAt == request.time;
-      allow delete: if isOwner(userId);
+      allow create: if isOwner(userId) && validRecord();
+      allow update: if isOwner(userId) && validRecord() && hasAdminApproval();
+      allow delete: if isOwner(userId) && hasAdminApproval();
       allow list: if false;
+    }
+
+    // Append-only copy of every medicine change (safety net, cannot be edited or deleted).
+    match /users/{userId}/medicineHistory/{entryId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['medicineId', 'action', 'snapshot', 'at'])
+        && request.resource.data.medicineId is string
+        && request.resource.data.action in ['save', 'delete']
+        && request.resource.data.snapshot is map
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
     }
 
     // Users can submit only their own recovery request.
