@@ -1614,8 +1614,10 @@ let installPrompt=null;function updateInstallButton(){const installed=window.mat
  bar.append(text,refresh,later);document.body.append(bar);
 }
 if("serviceWorker" in navigator){const hadController=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController)showUpdateBanner();});window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js",{updateViaCache:"none"}).then(reg=>{setInterval(()=>reg.update().catch(()=>{}),30*60*1000);}).catch(err=>console.warn("Service worker:",err)));}updateInstallButton();
+$("importData").addEventListener("click",e=>{if(!medicineModeEnabled){e.preventDefault();notify("Turn on Medicine Edit Mode in Settings first, then restore a backup.","warning",5200);}});
 $("importData").onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
+ if(!medicineModeEnabled){e.target.value="";notify("Turn on Medicine Edit Mode in Settings first, then restore a backup.","warning",5200);return;}
  const button=$("importData");button.disabled=true;const importLabel=button.closest("label");importLabel?.classList.add("is-busy");
  const statusNode=$("importStatus");
  const showImportStatus=(line,type="success")=>{if(statusNode){statusNode.textContent=line;statusNode.className="message "+type;}notify(line,type,10000);};
