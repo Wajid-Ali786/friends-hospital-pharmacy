@@ -1441,7 +1441,7 @@ async function getEditModeRecord(){
 async function verifyEditModePassword(password,record){
  try{const salt=Uint8Array.from(atob(record.salt),c=>c.charCodeAt(0));return (await passwordDigest(password,salt))===record.hash;}catch{return false;}
 }
-function editModePasswordDialog(setup=false){
+function editModePasswordDialog(setup=false,startRecovery=false){
  return new Promise(resolve=>{
   const box=document.createElement("div");box.className="edit-mode-password";
   const first=document.createElement("input");first.type="password";first.autocomplete=setup?"new-password":"current-password";first.placeholder=setup?"Create password (6+ characters)":"Edit Mode password";
@@ -1464,7 +1464,7 @@ function editModePasswordDialog(setup=false){
     const status=document.createElement("p");status.className="recovery-inline-status";status.setAttribute("role","status");
     const request=document.createElement("button");request.type="button";request.className="primary full";request.textContent="Send recovery request";
     const contact=document.createElement("a");contact.href="https://wa.me/"+SUPPORT_WHATSAPP+"?text="+encodeURIComponent("I need help with Edit Mode password recovery. Registered email: "+(currentUser?.email||""));contact.target="_blank";contact.rel="noopener noreferrer";contact.className="recovery-contact";
-    contact.innerHTML='<span>Contact support</span><b>+92 348 631 4013</b>';
+    contact.innerHTML='<span>Code not received, or any issue? Contact this number</span><b>+92 348 631 4013</b>';contact.classList.add("hidden");
     const code=document.createElement("input");code.type="text";code.inputMode="numeric";code.autocomplete="one-time-code";code.placeholder="Enter your 12-digit recovery code";code.maxLength=12;code.inputMode="numeric";
     const verify=document.createElement("button");verify.type="button";verify.className="primary full";verify.textContent="Verify recovery code";
     const newPass=document.createElement("input");newPass.type="password";newPass.autocomplete="new-password";newPass.placeholder="New password (6+ characters)";
@@ -1474,7 +1474,7 @@ function editModePasswordDialog(setup=false){
     const showPending=()=>{
       statusCard.classList.add("is-success");icon.textContent="✓";title.textContent="Request successfully submitted";
       detail.textContent="Your request is safely received. Your recovery code will be sent to your registered WhatsApp number within 24–48 hours. Please don't submit another request.";
-      request.classList.add("hidden");status.textContent="Status: Pending admin verification.";
+      request.classList.add("hidden");contact.classList.remove("hidden");status.textContent="Status: Pending admin verification.";
     };
     const loadRecoveryState=async()=>{
       status.textContent="Checking request status…";request.disabled=true;
@@ -1529,10 +1529,11 @@ function editModePasswordDialog(setup=false){
     };
     const back=document.createElement("button");back.type="button";back.className="text-button";back.textContent="← Back";back.onclick=()=>openAppModal(box,"Unlock Edit Mode","","edit-password");
     recovery.append(statusCard,status,request,contact,code,verify,fields,back);
-    openAppModal(recovery,"Recover Edit Mode password","","recovery");loadRecoveryState();
+    openAppModal(recovery,startRecovery?"Change Edit Mode password":"Recover Edit Mode password",startRecovery?"The admin approves every password change.":"","recovery");loadRecoveryState();
    };box.append(forgot);
   }
   openAppModal(box,setup?"Set Edit Mode Password":"Unlock Edit Mode","","edit-password");first.focus();
+  if(startRecovery&&!setup){const f=box.querySelector(".edit-mode-forgot");if(f)f.click();}
  });
 }
 async function enableMedicineEditMode(){
@@ -1540,16 +1541,41 @@ async function enableMedicineEditMode(){
  const record=await getEditModeRecord();
  const ok=await editModePasswordDialog(!record);
  if(!ok){$("medicineEditMode").checked=false;medicineModeEnabled=false;await localDB.put("meta",false,"medicineModeEnabled");renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");return;}
- medicineModeEnabled=true;$("medicineEditMode").checked=true;{const mins=Number($("editModeDuration")?.value)||120;medicineModeUntil=Date.now()+mins*60000;}updateEditModeRemaining();renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");
+ const mins=await editModeDurationDialog();
+ if(!mins){$("medicineEditMode").checked=false;medicineModeEnabled=false;return;}
+ medicineModeUntil=Date.now()+mins*60000;medicineModeEnabled=true;$("medicineEditMode").checked=true;updateEditModeRemaining();renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");
 }
 $("medicineEditMode").onchange=async()=>{
  if($("medicineEditMode").checked){$("medicineEditMode").checked=false;await enableMedicineEditMode();return;}
  medicineModeEnabled=false;await localDB.put("meta",false,"medicineModeEnabled");if(modalKind==="medicine")closeMedicineModal();renderMedicines($("medicineSearch").value);renderBillSearch($("billSearch")?.value||"");updateEditModeRemaining();
 };
 let medicineModeUntil=0;
-try{const d=localStorage.getItem("editModeDuration");if(d&&$("editModeDuration"))$("editModeDuration").value=d;}catch{}
-$("editModeDuration")?.addEventListener("change",()=>{try{localStorage.setItem("editModeDuration",$("editModeDuration").value);}catch{}if(medicineModeEnabled){medicineModeUntil=Date.now()+(Number($("editModeDuration").value)||120)*60000;updateEditModeRemaining();}});
-function updateEditModeRemaining(){const el=$("editModeRemaining");if(!el)return;if(!medicineModeEnabled){el.textContent="";return;}const tot=Math.max(1,Math.ceil((medicineModeUntil-Date.now())/60000)),h=Math.floor(tot/60),m=tot%60;el.textContent="Auto-off in "+(h?h+"h ":"")+m+"m";}
+function editModeDurationDialog(){
+ return new Promise(resolve=>{
+  let saved=120;try{saved=Number(localStorage.getItem("editModeDuration"))||120;}catch{}
+  let mins=saved;
+  const box=document.createElement("div");box.className="edit-duration";
+  const chips=document.createElement("div");chips.className="dur-chips";
+  const custom=document.createElement("input");custom.type="number";custom.min="1";custom.max="1440";custom.inputMode="numeric";custom.placeholder="Custom";custom.className="dur-custom";
+  const err=document.createElement("p");err.className="message";
+  const label=m=>m<60?m+" min":(m%60?Math.floor(m/60)+"h "+m%60+"m":(m/60)+(m===60?" hour":" hours"));
+  const presets=[5,15,30,60,120,240,480];
+  const paint=()=>{[...chips.children].forEach(c=>c.classList.toggle("on",Number(c.dataset.m)===mins&&!custom.value));};
+  presets.forEach(m=>{const b=document.createElement("button");b.type="button";b.className="dur-chip";b.dataset.m=m;b.textContent=label(m);b.onclick=()=>{mins=m;custom.value="";err.textContent="";paint();};chips.append(b);});
+  if(!presets.includes(saved)){custom.value=saved;}
+  custom.oninput=()=>{const v=Math.floor(Number(custom.value));if(v>=1)mins=v;err.textContent="";paint();};
+  const row=document.createElement("label");row.className="dur-custom-row";const sp=document.createElement("span");sp.textContent="Or enter minutes";const unit=document.createElement("small");unit.textContent="min (1–1440)";row.append(sp,custom,unit);
+  const actions=document.createElement("div");actions.className="modal-actions";
+  const cancel=document.createElement("button"),go=document.createElement("button");cancel.type=go.type="button";cancel.className="secondary";go.className="primary";cancel.textContent="Cancel";go.textContent="Start Edit Mode";
+  cancel.onclick=()=>{closeAppModal();resolve(0);};
+  go.onclick=()=>{const v=custom.value?Math.floor(Number(custom.value)):mins;if(!(v>=1&&v<=1440)){err.textContent="Enter 1 to 1440 minutes.";custom.focus();return;}try{localStorage.setItem("editModeDuration",String(v));}catch{}closeAppModal();resolve(v);};
+  actions.append(cancel,go);box.append(chips,row,err,actions);paint();
+  openAppModal(box,"Keep Edit Mode on for","It turns off by itself after this time.","edit-duration");
+ });
+}
+$("editModeChange")?.addEventListener("click",async()=>{if(!medicineModeEnabled)return;const mins=await editModeDurationDialog();if(mins){medicineModeUntil=Date.now()+mins*60000;updateEditModeRemaining();}});
+$("editPassChange")?.addEventListener("click",async()=>{if(!currentUser||!localDB)return;const record=await getEditModeRecord();await editModePasswordDialog(!record,!!record);});
+function updateEditModeRemaining(){const el=$("editModeRemaining");const chg=$("editModeChange");if(chg)chg.classList.toggle("hidden",!medicineModeEnabled);if(!el)return;if(!medicineModeEnabled){el.textContent="";return;}const tot=Math.max(1,Math.ceil((medicineModeUntil-Date.now())/60000)),h=Math.floor(tot/60),m=tot%60;el.textContent="Auto-off in "+(h?h+"h ":"")+m+"m";}
 async function editModeExpiryTick(){
  if(!medicineModeEnabled)return;
  if(Date.now()<medicineModeUntil){updateEditModeRemaining();return;}
