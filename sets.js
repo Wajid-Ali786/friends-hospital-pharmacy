@@ -1,0 +1,466 @@
+// Sets: ready-made groups of items (OT, Dressing, Detention...) that go into a cart and then into the bill.
+// Data model (one Firestore doc per group: users/{uid}/itemGroups/{groupId}):
+//   group = {id,name,color,icon,order,updatedAt,
+//            items:[{id,kind:"medicine"|"custom",medicineId?,packId?,name,unit?,price?,qty}],
+//            sets:[{id,name,items:[{itemId,qty}]}]}
+// Medicine items never store a price: name/price always come live from the medicine list.
+// Custom items (not in the medicine list) keep their own name/unit/price (price may be empty = ask when used).
+
+const COLORS=["#1f8a5b","#2a6fdb","#d9822b","#c2415b","#7a56c8","#13929e"];
+const UNITS=["Piece","Pack","Box","Bottle","Strip","Tablet","Capsule","Injection","Syrup","Packet"];
+const ICONS={
+ ot:'<path d="M3 12h4l2.500-6 4 12 2.500-6H21"/>',
+ dress:'<rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-35 12 12)"/><path d="M10 10.5l3.5 3.5M12.5 8.5l3.5 3.5"/>',
+ bed:'<path d="M3 18V7"/><path d="M3 14h18v4"/><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/>',
+ pill:'<rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/>',
+ box:'<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
+ drop:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/>',
+ cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
+ edit:'<path d="M12 20h9"/><path d="M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+ trash:'<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+ check:'<path d="m5 12 5 5 9-10"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/>',
+ warn:'<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>',
+ sparkle:'<path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z"/>'
+};
+const GROUP_ICONS=["ot","dress","bed","pill","box","drop"];
+const svg=(n,c="")=>'<svg class="st-i '+c+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[n]+"</svg>";
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const uid8=()=>crypto.randomUUID();
+const clean=o=>JSON.parse(JSON.stringify(o));
+const money=n=>"Rs. "+(Math.round((Number(n)||0)*100)/100).toLocaleString("en-US");
+const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
+
+// Starter ideas. "words" must all appear in a medicine name to link that medicine; otherwise the item becomes a custom item.
+const STARTERS=[
+ {name:"OT Requirement",color:0,icon:"ot",items:[
+  ["Surgical gloves","Pair",["glove"]],["Surgical blade","Piece",["blade"]],["Suture","Pack",["suture"]],["Cotton roll","Piece",["cotton"]],["Gauze","Pack",["gauze"]],
+  ["Roller bandage","Piece",["bandage"]],["Betadine","Bottle",["betadine"]],["Spirit","Bottle",["spirit"]],["Syringe 5ml","Piece",["syringe","5"]],["Syringe 10ml","Piece",["syringe","10"]],
+  ["IV cannula","Piece",["cannula"]],["Normal saline","Bottle",["normal","saline"]],["Surgical mask","Piece",["mask"]],["Micropore tape","Piece",["micropore"]],["Lignocaine","Injection",["lignocaine"]]],
+  sets:[["Minor OT",{"Surgical gloves":2,"Surgical blade":1,"Suture":1,"Gauze":2,"Cotton roll":1,"Betadine":1,"Syringe 5ml":2,"Lignocaine":1}],
+        ["Major OT",{"Surgical gloves":4,"Surgical blade":2,"Suture":3,"Gauze":4,"Cotton roll":2,"Betadine":1,"Spirit":1,"Syringe 10ml":3,"IV cannula":1,"Normal saline":2,"Surgical mask":2,"Micropore tape":1}]]},
+ {name:"Dressing Requirement",color:1,icon:"dress",items:[
+  ["Cotton roll","Piece",["cotton"]],["Gauze","Pack",["gauze"]],["Roller bandage","Piece",["bandage"]],["Micropore tape","Piece",["micropore"]],["Betadine","Bottle",["betadine"]],
+  ["Normal saline","Bottle",["normal","saline"]],["Hydrogen peroxide","Bottle",["peroxide"]],["Surgical gloves","Pair",["glove"]],["Burn cream","Piece",["burn"]],["Spirit","Bottle",["spirit"]]],
+  sets:[["Small wound",{"Cotton roll":1,"Gauze":1,"Roller bandage":1,"Betadine":1,"Surgical gloves":1}],
+        ["Burn dressing",{"Gauze":3,"Burn cream":1,"Roller bandage":2,"Normal saline":1,"Surgical gloves":1}],
+        ["Post-op dressing",{"Cotton roll":1,"Gauze":3,"Roller bandage":2,"Micropore tape":1,"Betadine":1,"Hydrogen peroxide":1,"Surgical gloves":1}]]},
+ {name:"Detention",color:2,icon:"bed",items:[
+  ["IV cannula","Piece",["cannula"]],["IV set","Piece",["iv","set"]],["Normal saline","Bottle",["normal","saline"]],["Dextrose saline","Bottle",["dextrose"]],["Ringer's lactate","Bottle",["ringer"]],
+  ["Syringe 5ml","Piece",["syringe","5"]],["Surgical gloves","Pair",["glove"]],["Cotton roll","Piece",["cotton"]],["Spirit","Bottle",["spirit"]],["Micropore tape","Piece",["micropore"]]],
+  sets:[["IV drip set",{"IV cannula":1,"IV set":1,"Normal saline":1,"Cotton roll":1,"Spirit":1,"Micropore tape":1,"Surgical gloves":1}],
+        ["Injection set",{"Syringe 5ml":1,"Cotton roll":1,"Spirit":1,"Surgical gloves":1}]]}
+];
+
+export function createSets(ctx){
+ const {$,notify,openAppModal,closeAppModal,confirmAction}=ctx;
+ let uid=null,dbRef=null,groups=[],cart=[],activeId="",term="",unsub=null,lastEdit=false,timer=null,fab=null;
+
+ const root=()=>$("setsRoot");
+ const pageOpen=()=>{const p=$("setsPage");return !!p&&!p.classList.contains("hidden");};
+ const sortedGroups=()=>groups.slice().sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(String(b.name)));
+ const active=()=>groups.find(g=>g.id===activeId)||sortedGroups()[0]||null;
+ const needEdit=()=>{if(ctx.editMode())return true;notify("Turn on Medicine Edit Mode in Settings to change groups and sets.","warning",4800);return false;};
+ const med=id=>asArr(ctx.medicines()).find(m=>m&&m.id===id);
+ const asArr=v=>Array.isArray(v)?v:[];
+ const activePacks=m=>asArr(m?.packagings).filter(p=>p&&p.active!==false);
+
+ // ---------- storage ----------
+ async function saveLocal(){if(dbRef)await dbRef.put("meta",clean(groups),"kitGroups").catch(()=>{});}
+ async function saveCart(){if(dbRef)await dbRef.put("meta",clean(cart),"kitCart").catch(()=>{});}
+ async function persistGroup(g){
+  g.updatedAt=Date.now();
+  const i=groups.findIndex(x=>x.id===g.id);if(i<0)groups.push(g);else groups[i]=g;
+  await saveLocal();
+  await ctx.queue(g.id,"set",clean(g),"itemGroups");
+  ctx.flush().catch(()=>{});
+ }
+ async function removeGroup(g){
+  groups=groups.filter(x=>x.id!==g.id);if(activeId===g.id)activeId="";
+  cart=cart.filter(l=>l.groupId!==g.id);
+  await saveLocal();await saveCart();await ctx.queue(g.id,"delete",null,"itemGroups");ctx.flush().catch(()=>{});
+ }
+ async function start(userId,db){
+  uid=userId;dbRef=db;groups=[];cart=[];
+  try{groups=asArr(await dbRef.get("meta","kitGroups")).filter(g=>g&&g.id);cart=asArr(await dbRef.get("meta","kitCart"));}catch{}
+  render();
+  if(unsub)unsub();
+  try{
+   unsub=ctx.onSnapshot(ctx.collection(ctx.db,"users",uid,"itemGroups"),async snap=>{
+    if(ctx.uid()!==uid||ctx.localDB()!==dbRef)return;
+    let changed=false;
+    for(const ch of snap.docChanges()){
+     const id=ch.doc.id;
+     let pend=null;try{pend=await dbRef.get("pending","itemGroups:"+id);}catch{}
+     if(pend)continue; // a local change is waiting to upload: it wins
+     if(ch.type==="removed"){const n=groups.length;groups=groups.filter(g=>g.id!==id);if(groups.length!==n)changed=true;}
+     else{const g=normGroup({...ch.doc.data(),id});const i=groups.findIndex(x=>x.id===id);if(i<0)groups.push(g);else if((g.updatedAt||0)>=(groups[i].updatedAt||0))groups[i]=g;else continue;changed=true;}
+    }
+    if(changed){cleanCart();await saveLocal();await saveCart();render();}
+   },err=>console.warn("sets listener:",err?.code||err));
+  }catch(e){console.warn("sets start",e);}
+  if(timer)clearInterval(timer);
+  timer=setInterval(()=>{const e=!!ctx.editMode();if(e!==lastEdit){lastEdit=e;render();}else if(pageOpen())refreshFab();},1500);
+ }
+ function stop(){if(unsub)unsub();unsub=null;if(timer)clearInterval(timer);timer=null;uid=null;dbRef=null;groups=[];cart=[];activeId="";updateFab();}
+ function normGroup(g){return {id:g.id,name:String(g.name||"Group"),color:Math.max(0,Math.min(COLORS.length-1,Number(g.color)||0)),icon:GROUP_ICONS.includes(g.icon)?g.icon:"box",order:Number(g.order)||0,updatedAt:Number(g.updatedAt)||0,
+  items:asArr(g.items).filter(x=>x&&x.id).map(x=>({id:x.id,kind:x.kind==="medicine"?"medicine":"custom",...(x.medicineId?{medicineId:x.medicineId}:{}),...(x.packId?{packId:x.packId}:{}),name:String(x.name||""),...(x.unit?{unit:String(x.unit)}:{}),...(Number(x.price)>0?{price:Number(x.price)}:{}),qty:Math.max(1,Math.floor(Number(x.qty))||1)})),
+  sets:asArr(g.sets).filter(s=>s&&s.id).map(s=>({id:s.id,name:String(s.name||"Set"),items:asArr(s.items).filter(i=>i&&i.itemId).map(i=>({itemId:i.itemId,qty:Math.max(1,Math.floor(Number(i.qty))||1)}))}))};}
+ function cleanCart(){const ids=new Set();groups.forEach(g=>g.items.forEach(i=>ids.add(i.id)));cart=cart.filter(l=>ids.has(l.itemId));}
+
+ // ---------- item resolution ----------
+ function findItem(itemId){for(const g of groups){const it=g.items.find(i=>i.id===itemId);if(it)return {g,it};}return null;}
+ function resolve(it,line){
+  if(it.kind==="medicine"){
+   const m=med(it.medicineId);
+   if(!m)return {ok:false,name:it.name||"Medicine",why:"Medicine removed from the list",unit:it.unit||"",price:0,custom:false};
+   const packs=activePacks(m);const pack=(line?.packId&&packs.find(p=>p.id===line.packId))||(it.packId&&packs.find(p=>p.id===it.packId))||packs.find(p=>p.isCurrent)||packs[0]||null;
+   const multi=packs.length>1;
+   return {ok:true,m,pack,packs,multi,name:multi&&pack?m.name+" ("+(pack.name||"packing")+")":m.name,unit:pack?.unit||m.unit||"Tablet",price:Number(pack?pack.price:(m.price??m.tabletPrice))||0,custom:false,image:pack?.image||m.image||""};
+  }
+  const price=Number(line?.price)>0?Number(line.price):(Number(it.price)>0?Number(it.price):0);
+  return {ok:true,name:it.name,unit:it.unit||"Piece",price,custom:true,needsPrice:!(price>0)};
+ }
+
+ // ---------- cart ----------
+ const inCart=id=>cart.find(l=>l.itemId===id);
+ const cartCount=()=>cart.reduce((n,l)=>n+(Number(l.qty)||0),0);
+ function addToCart(g,it,qty){
+  const q=Math.max(1,Math.floor(Number(qty))||1);const l=inCart(it.id);
+  if(l)l.qty+=q;else cart.push({itemId:it.id,groupId:g.id,qty:q});
+  saveCart();
+ }
+ function setQty(id,q){const l=inCart(id);if(!l)return;if(q<=0)cart=cart.filter(x=>x.itemId!==id);else l.qty=Math.min(9999,q);saveCart();}
+ function applySet(g,s){
+  let n=0;
+  for(const row of s.items){const it=g.items.find(i=>i.id===row.itemId);if(!it)continue;if(it.kind==="medicine"&&!med(it.medicineId))continue;addToCart(g,it,row.qty);n++;}
+  if(!n){notify("This set has no usable items. Edit the set first.","warning",3600);return;}
+  notify(s.name+" added to cart ("+n+" items)","success",2600);render();
+ }
+
+ // ---------- page ----------
+ function ico(name,cls){return svg(name,cls);}
+ function btn(cls,html,label,fn){const b=document.createElement("button");b.type="button";b.className=cls;b.innerHTML=html;if(label)b.setAttribute("aria-label",label);b.onclick=fn;return b;}
+ function render(){
+  lastEdit=!!ctx.editMode();
+  const r=root();if(!r){updateFab();return;}
+  const keepFocus=document.activeElement&&r.contains(document.activeElement)?document.activeElement.dataset.fk:"";
+  const g=active();if(g)activeId=g.id;
+  r.replaceChildren();
+  const edit=lastEdit;
+  // header
+  const head=document.createElement("div");head.className="st-head";
+  head.innerHTML='<div><h3>Sets</h3><p>Pick a group, tap items or a ready set, then add everything to the bill in one go.</p></div>';
+  const tools=document.createElement("div");tools.className="st-head-tools";
+  if(edit){
+   tools.append(btn("st-btn ghost",ico("sparkle")+"Starter groups","",openStarters),btn("st-btn primary",ico("plus")+"New group","",()=>groupModal(null)));
+  }else if(!groups.length){tools.innerHTML='<span class="st-hint">Turn on Edit Mode in Settings to create groups</span>';}
+  head.append(tools);r.append(head);
+  if(!groups.length){r.append(emptyState(edit));updateFab();return;}
+  // group chips
+  const chips=document.createElement("div");chips.className="st-chips";chips.setAttribute("role","tablist");
+  for(const x of sortedGroups()){
+   const c=document.createElement("button");c.type="button";c.className="st-chip"+(x.id===activeId?" on":"");c.setAttribute("role","tab");c.setAttribute("aria-selected",x.id===activeId?"true":"false");c.dataset.fk="g"+x.id;
+   c.style.setProperty("--gc",COLORS[x.color]);c.innerHTML='<span class="st-chip-ico">'+ico(x.icon)+'</span><span class="st-chip-name">'+esc(x.name)+'</span><em>'+x.items.length+'</em>';
+   c.onclick=()=>{activeId=x.id;term="";render();};chips.append(c);
+  }
+  r.append(chips);
+  // group header
+  const cur=active();
+  const gh=document.createElement("div");gh.className="st-group-head";gh.style.setProperty("--gc",COLORS[cur.color]);
+  gh.innerHTML='<span class="st-group-ico">'+ico(cur.icon)+'</span><div><b>'+esc(cur.name)+'</b><small>'+cur.items.length+' items · '+cur.sets.length+' ready sets</small></div>';
+  if(edit){const act=document.createElement("div");act.className="st-group-actions";act.append(btn("st-btn ghost sm",ico("edit")+"Edit group","",()=>groupModal(cur)));gh.append(act);}
+  r.append(gh);
+  // ready sets
+  const sec1=document.createElement("section");sec1.className="st-section";
+  sec1.innerHTML='<div class="st-sec-title"><h4>Ready sets</h4><span>Add a whole set with one tap</span></div>';
+  const row=document.createElement("div");row.className="st-sets";
+  for(const s of cur.sets){
+   const names=s.items.map(i=>cur.items.find(x=>x.id===i.itemId)).filter(Boolean).map(x=>x.name||resolve(x).name);
+   const card=document.createElement("article");card.className="st-set";
+   card.innerHTML='<div class="st-set-top"><b>'+esc(s.name)+'</b><small>'+s.items.length+' items</small></div><p>'+esc(names.slice(0,4).join(", "))+(names.length>4?" +"+(names.length-4)+" more":"")+'</p>';
+   const acts=document.createElement("div");acts.className="st-set-actions";
+   const add=btn("st-btn primary sm",ico("cart")+"Add all","Add set "+s.name+" to cart",()=>applySet(cur,s));add.dataset.fk="s"+s.id;acts.append(add);
+   if(edit)acts.append(btn("st-btn ghost sm icon",ico("edit"),"Edit set "+s.name,()=>setModal(cur,s)));
+   card.append(acts);row.append(card);
+  }
+  if(edit)row.append(btn("st-set st-new","<span>"+ico("plus")+"</span><b>New set</b><small>Choose items and quantities</small>","New set",()=>setModal(cur,null)));
+  if(!cur.sets.length&&!edit){const none=document.createElement("p");none.className="st-none";none.textContent="No ready sets yet. Tap items below to build your cart.";row.append(none);}
+  sec1.append(row);r.append(sec1);
+  // items
+  const sec2=document.createElement("section");sec2.className="st-section";
+  const top=document.createElement("div");top.className="st-sec-title";top.innerHTML="<h4>Items</h4>";
+  const sb=document.createElement("label");sb.className="st-search";sb.innerHTML=ico("search")+'<input type="search" placeholder="Search this group" aria-label="Search items in this group" autocomplete="off">';
+  const si=sb.querySelector("input");si.value=term;si.dataset.fk="search";si.id="stSearch";
+  si.oninput=()=>{term=si.value;renderItems();};
+  top.append(sb);sec2.append(top);
+  const grid=document.createElement("div");grid.className="st-items";grid.id="stItems";sec2.append(grid);r.append(sec2);
+  renderItems();
+  updateFab();
+  if(keepFocus){const t=r.querySelector('[data-fk="'+CSS.escape(keepFocus)+'"]');if(t&&document.activeElement!==t)t.focus({preventScroll:true});}
+ }
+ function emptyState(edit){
+  const d=document.createElement("div");d.className="st-empty";
+  d.innerHTML='<div class="st-empty-ico">'+ico("cart")+'</div><h4>No groups yet</h4><p>Make groups like <b>OT Requirement</b> or <b>Dressing</b>, keep ready sets inside them, and add whole sets to a bill in one tap.</p>';
+  const a=document.createElement("div");a.className="st-empty-actions";
+  if(edit)a.append(btn("st-btn primary",ico("sparkle")+"Add starter groups","",openStarters),btn("st-btn ghost",ico("plus")+"Create a group","",()=>groupModal(null)));
+  else{const p=document.createElement("p");p.className="st-hint";p.textContent="Turn on Medicine Edit Mode in Settings, then come back here to create groups.";a.append(p);}
+  d.append(a);return d;
+ }
+ function renderItems(){
+  const grid=$("stItems");const cur=active();if(!grid||!cur)return;grid.replaceChildren();
+  const edit=!!ctx.editMode();const q=norm(term);
+  const list=cur.items.filter(i=>!q||norm(i.name+" "+(resolve(i).name||"")).includes(q));
+  for(const it of list){
+   const rs=resolve(it,inCart(it.id));const line=inCart(it.id);
+   const card=document.createElement("article");card.className="st-item"+(rs.ok?"":" bad")+(line?" in":"");
+   const icon=document.createElement("div");icon.className="st-item-ico "+(it.kind==="medicine"?"med":"cus");
+   if(rs.image){const im=document.createElement("img");im.src=rs.image;im.alt="";im.loading="lazy";icon.append(im);}else icon.innerHTML=ico(it.kind==="medicine"?"pill":"box");
+   const info=document.createElement("div");info.className="st-item-info";
+   const meta=!rs.ok?'<span class="st-bad">'+ico("warn")+esc(rs.why)+"</span>":(rs.custom&&rs.needsPrice?'<span class="st-tag">Custom</span><span class="st-ask">Price when used</span>':'<span class="st-tag '+(rs.custom?"":"med")+'">'+(rs.custom?"Custom":"Medicine")+"</span><span>"+esc(rs.unit)+" · "+money(rs.price)+"</span>");
+   info.innerHTML="<b>"+esc(rs.name)+"</b><small>"+meta+"</small>";
+   card.append(icon,info);
+   const act=document.createElement("div");act.className="st-item-act";
+   if(rs.ok){
+    if(line){
+     const step=document.createElement("div");step.className="st-step";
+     const mi=btn("st-sb",ico("minus"),"Decrease "+rs.name,()=>{setQty(it.id,line.qty-1);render();focusItem(it.id,"m");});mi.dataset.fk="m"+it.id;
+     const q=document.createElement("span");q.className="st-q";q.textContent=line.qty;
+     const pl=btn("st-sb",ico("plus"),"Increase "+rs.name,()=>{setQty(it.id,line.qty+1);render();focusItem(it.id,"p");});pl.dataset.fk="p"+it.id;
+     step.append(mi,q,pl);act.append(step);
+    }else{const a=btn("st-add",ico("plus"),"Add "+rs.name+" to cart",()=>{addToCart(cur,it,it.qty);render();focusItem(it.id,"p");});a.dataset.fk="a"+it.id;act.append(a);}
+   }
+   if(edit){const e=btn("st-edit",ico("edit"),"Edit "+it.name,()=>itemModal(cur,it));e.dataset.fk="e"+it.id;act.append(e);}
+   card.append(act);grid.append(card);
+  }
+  if(edit)grid.append(btn("st-item st-new","<span>"+ico("plus")+"</span><b>Add item</b><small>From medicines or custom</small>","Add item",()=>itemModal(cur,null)));
+  if(!list.length&&!edit){const none=document.createElement("p");none.className="st-none";none.textContent=cur.items.length?"No items match your search.":"This group has no items yet.";grid.append(none);}
+  else if(!list.length&&cur.items.length){const none=document.createElement("p");none.className="st-none";none.textContent="No items match your search.";grid.prepend(none);}
+ }
+ function focusItem(id,k){const t=root()?.querySelector('[data-fk="'+k+id+'"]')||root()?.querySelector('[data-fk="a'+id+'"]');if(t)t.focus({preventScroll:true});}
+
+ // ---------- floating cart button ----------
+ function ensureFab(){
+  if(fab)return fab;
+  fab=document.createElement("button");fab.type="button";fab.id="setsCartFab";fab.className="st-fab hidden";fab.setAttribute("aria-label","Open cart");
+  fab.onclick=openCart;document.body.append(fab);return fab;
+ }
+ function refreshFab(){updateFab();}
+ function updateFab(){
+  const f=ensureFab();const n=cartCount();const show=!!uid&&pageOpen();
+  f.classList.toggle("hidden",!show);
+  f.innerHTML=ico("cart")+'<span class="st-fab-text">Cart</span><b class="st-fab-count'+(n?"":" zero")+'">'+n+"</b>";
+  f.classList.toggle("has",n>0);
+ }
+
+ // ---------- cart modal ----------
+ function openCart(){
+  const box=document.createElement("div");box.className="st-cart";
+  const paint=()=>{
+   box.replaceChildren();
+   const lines=cart.map(l=>({l,f:findItem(l.itemId)})).filter(x=>x.f);
+   if(!lines.length){
+    box.innerHTML='<div class="st-empty small"><div class="st-empty-ico">'+ico("cart")+"</div><h4>Cart is empty</h4><p>Tap items or a ready set to fill it.</p></div>";
+    const c=btn("st-btn primary full","Browse items","",()=>closeAppModal());box.append(c);return;
+   }
+   const list=document.createElement("div");list.className="st-cart-list";
+   let total=0,missingPrice=0,bad=0;
+   for(const {l,f} of lines){
+    const rs=resolve(f.it,l);const row=document.createElement("div");row.className="st-cl"+(rs.ok?"":" bad");
+    const lineTotal=rs.ok?rs.price*l.qty:0;if(rs.ok&&rs.price>0)total+=lineTotal;if(rs.ok&&rs.custom&&rs.needsPrice)missingPrice++;if(!rs.ok)bad++;
+    const nm=document.createElement("div");nm.className="st-cl-name";
+    nm.innerHTML="<b>"+esc(rs.name)+"</b><small>"+(rs.ok?esc(rs.unit)+(rs.price>0?" · "+money(rs.price):""):esc(rs.why))+'<span class="st-from"> · '+esc(f.g.name)+"</span></small>";
+    row.append(nm);
+    if(rs.ok&&rs.multi){
+     const sel=document.createElement("select");sel.className="st-pack";sel.setAttribute("aria-label","Packing for "+rs.m.name);
+     rs.packs.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=(p.name||"Packing")+" · "+money(p.price);if(rs.pack&&p.id===rs.pack.id)o.selected=true;sel.append(o);});
+     sel.onchange=()=>{l.packId=sel.value;saveCart();paint();};row.append(sel);
+    }
+    if(rs.ok&&rs.custom&&rs.needsPrice){
+     const pi=document.createElement("input");pi.type="number";pi.min="0";pi.step="any";pi.placeholder="Price";pi.className="st-price"+(l._warn?" warn":"");pi.setAttribute("aria-label","Price for "+rs.name);
+     pi.onchange=()=>{const v=Number(pi.value);if(v>0){l.price=v;saveCart();}paint();};row.append(pi);
+    }else if(rs.ok&&rs.custom){
+     const pi=document.createElement("input");pi.type="number";pi.min="0";pi.step="any";pi.value=rs.price;pi.className="st-price";pi.setAttribute("aria-label","Price for "+rs.name);
+     pi.onchange=()=>{const v=Number(pi.value);if(v>0){l.price=v;saveCart();}paint();};row.append(pi);
+    }
+    const step=document.createElement("div");step.className="st-step";
+    step.append(btn("st-sb",ico("minus"),"Decrease",()=>{setQty(l.itemId,l.qty-1);paint();render();}));
+    const q=document.createElement("input");q.type="number";q.min="1";q.step="1";q.value=l.qty;q.className="st-qin";q.setAttribute("aria-label","Quantity of "+rs.name);
+    q.onchange=()=>{setQty(l.itemId,Math.max(1,Math.floor(Number(q.value))||1));paint();render();};step.append(q);
+    step.append(btn("st-sb",ico("plus"),"Increase",()=>{setQty(l.itemId,l.qty+1);paint();render();}));
+    row.append(step);
+    row.append(btn("st-x",ico("trash"),"Remove "+rs.name,()=>{setQty(l.itemId,0);paint();render();}));
+    list.append(row);
+   }
+   box.append(list);
+   const foot=document.createElement("div");foot.className="st-cart-foot";
+   const sum=document.createElement("div");sum.className="st-total";sum.innerHTML="<span>"+cartCount()+" pcs · "+lines.length+" items</span><b>"+(total>0?money(total):"—")+"</b>";
+   foot.append(sum);
+   if(missingPrice||bad){const w=document.createElement("p");w.className="st-warnline";w.innerHTML=ico("warn")+esc(bad?"Remove items marked red to continue.":missingPrice+" custom item"+(missingPrice>1?"s need":" needs")+" a price.");foot.append(w);}
+   const acts=document.createElement("div");acts.className="st-cart-actions";
+   acts.append(btn("st-btn ghost","Clear cart","",async()=>{if(await confirmAction("Clear cart","Remove everything from the cart?","Clear cart")){cart=[];saveCart();paint();render();closeAppModal();}}));
+   const oneGroup=new Set(lines.map(x=>x.f.g.id)).size===1;
+   if(ctx.editMode()&&oneGroup)acts.append(btn("st-btn ghost",ico("check")+"Save as set","",()=>{const g=lines[0].f.g;setModal(g,null,lines.map(x=>({itemId:x.l.itemId,qty:x.l.qty})));}));
+   const go=btn("st-btn primary grow",ico("check")+"Add to bill","",()=>sendToBill(lines));
+   go.disabled=!!(missingPrice||bad);acts.append(go);foot.append(acts);box.append(foot);
+  };
+  paint();openAppModal(box,"Cart","Review and add to the bill","sets");
+ }
+ function sendToBill(lines){
+  const out=[];
+  for(const {l,f} of lines){
+   const rs=resolve(f.it,l);if(!rs.ok||!(rs.price>0)){notify("Check prices in the cart first.","warning");return;}
+   if(f.it.kind==="medicine")out.push({kind:"medicine",id:rs.m.id,packId:rs.multi&&rs.pack?rs.pack.id:"",name:rs.name,unit:rs.unit,qty:l.qty,price:rs.price,roundingAllowed:rs.m.roundingAllowed===true});
+   else out.push({kind:"custom",name:rs.name,unit:rs.unit,qty:l.qty,price:rs.price});
+  }
+  const n=ctx.addLinesToBill(out);
+  cart=[];saveCart();closeAppModal();render();
+  notify(n+" item"+(n===1?"":"s")+" added to the bill","success",3200);
+ }
+
+ // ---------- modals (editing) ----------
+ function modalShell(){const box=document.createElement("div");box.className="st-form";return box;}
+ function field(label,input,hint){const l=document.createElement("label");l.className="st-field";const s=document.createElement("span");s.textContent=label;l.append(s,input);if(hint){const h=document.createElement("small");h.textContent=hint;l.append(h);}return l;}
+ function inp(type,val,ph){const i=document.createElement("input");i.type=type;if(val!==undefined&&val!==null)i.value=val;if(ph)i.placeholder=ph;i.autocomplete="off";return i;}
+ function actionsRow(...b){const a=document.createElement("div");a.className="st-form-actions";a.append(...b);return a;}
+ function groupModal(g){
+  if(!needEdit())return;
+  const nu=!g;const d=g?clean(g):{id:uid8(),name:"",color:groups.length%COLORS.length,icon:"box",order:groups.length,items:[],sets:[]};
+  const box=modalShell();const name=inp("text",d.name,"e.g. OT Requirement");name.maxLength=60;box.append(field("Group name",name));
+  const cw=document.createElement("div");cw.className="st-swatches";COLORS.forEach((c,i)=>{const b=document.createElement("button");b.type="button";b.className="st-sw"+(i===d.color?" on":"");b.style.background=c;b.setAttribute("aria-label","Colour "+(i+1));b.onclick=()=>{d.color=i;cw.querySelectorAll(".st-sw").forEach((x,j)=>x.classList.toggle("on",j===i));};cw.append(b);});
+  const cf=document.createElement("div");cf.className="st-field";cf.innerHTML="<span>Colour</span>";cf.append(cw);box.append(cf);
+  const iw=document.createElement("div");iw.className="st-icons";GROUP_ICONS.forEach(n=>{const b=document.createElement("button");b.type="button";b.className="st-ic"+(n===d.icon?" on":"");b.innerHTML=ico(n);b.setAttribute("aria-label","Icon "+n);b.onclick=()=>{d.icon=n;iw.querySelectorAll(".st-ic").forEach(x=>x.classList.remove("on"));b.classList.add("on");};iw.append(b);});
+  const iff=document.createElement("div");iff.className="st-field";iff.innerHTML="<span>Icon</span>";iff.append(iw);box.append(iff);
+  const err=document.createElement("p");err.className="st-err";box.append(err);
+  const save=btn("st-btn primary grow","Save group","",async()=>{const n=name.value.trim();if(!n){err.textContent="Give the group a name.";name.focus();return;}if(groups.some(x=>x.id!==d.id&&x.name.toLowerCase()===n.toLowerCase())){err.textContent="A group with this name already exists.";name.focus();return;}d.name=n;await persistGroup(normGroup(d));activeId=d.id;closeAppModal();render();notify("Group saved","success",2200);});
+  const cancel=btn("st-btn ghost","Cancel","",()=>closeAppModal());
+  const acts=[cancel];
+  if(!nu)acts.unshift(btn("st-btn danger",ico("trash")+"Delete","",async()=>{if(await confirmAction("Delete group","Delete \""+g.name+"\" with its "+g.items.length+" items and "+g.sets.length+" sets? This cannot be undone.","Delete group")){await removeGroup(g);closeAppModal();render();notify("Group deleted","success",2200);}}));
+  acts.push(save);box.append(actionsRow(...acts));
+  name.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();save.click();}});
+  openAppModal(box,nu?"New group":"Edit group",nu?"":g.name,"sets");setTimeout(()=>name.focus(),30);
+ }
+ function itemModal(g,it){
+  if(!needEdit())return;
+  const nu=!it;
+  const box=modalShell();
+  if(!nu&&it.kind==="medicine"){
+   const d=clean(it);const rs=resolve(it);
+   const info=document.createElement("p");info.className="st-note";info.innerHTML="<b>"+esc(rs.name)+"</b><br>"+(rs.ok?"Name and price follow the medicine list automatically.":esc(rs.why));box.append(info);
+   const q=inp("number",d.qty);q.min="1";q.step="1";box.append(field("Default quantity",q,"Used when you tap the item or add a set."));
+   let packSel=null;
+   if(rs.ok&&rs.packs.length>1){packSel=document.createElement("select");const o0=document.createElement("option");o0.value="";o0.textContent="Main packing";packSel.append(o0);rs.packs.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=(p.name||"Packing")+" · "+money(p.price);if(d.packId===p.id)o.selected=true;packSel.append(o);});box.append(field("Preferred packing",packSel));}
+   const save=btn("st-btn primary grow","Save","",async()=>{d.qty=Math.max(1,Math.floor(Number(q.value))||1);if(packSel){if(packSel.value)d.packId=packSel.value;else delete d.packId;}const gg=clean(g);gg.items=gg.items.map(x=>x.id===d.id?d:x);await persistGroup(normGroup(gg));closeAppModal();render();});
+   box.append(actionsRow(removeBtn(g,it),btn("st-btn ghost","Cancel","",()=>closeAppModal()),save));
+   openAppModal(box,"Edit item",g.name,"sets");setTimeout(()=>q.focus(),30);return;
+  }
+  if(!nu){ // custom edit
+   const d=clean(it);const name=inp("text",d.name);name.maxLength=60;const unit=unitSelect(d.unit);const price=inp("number",d.price||"","Ask when used");price.min="0";price.step="any";const q=inp("number",d.qty);q.min="1";q.step="1";
+   box.append(field("Item name",name));const two=document.createElement("div");two.className="st-two";two.append(field("Unit",unit),field("Price (Rs.)",price,"Leave empty to ask each time"));box.append(two);box.append(field("Default quantity",q));
+   const err=document.createElement("p");err.className="st-err";box.append(err);
+   const save=btn("st-btn primary grow","Save","",async()=>{const n=name.value.trim();if(!n){err.textContent="Give the item a name.";name.focus();return;}d.name=n;d.unit=unit.value;const pv=Number(price.value);if(pv>0)d.price=pv;else delete d.price;d.qty=Math.max(1,Math.floor(Number(q.value))||1);const gg=clean(g);gg.items=gg.items.map(x=>x.id===d.id?d:x);await persistGroup(normGroup(gg));closeAppModal();render();});
+   box.append(actionsRow(removeBtn(g,it),btn("st-btn ghost","Cancel","",()=>closeAppModal()),save));
+   openAppModal(box,"Edit custom item",g.name,"sets");setTimeout(()=>name.focus(),30);return;
+  }
+  // new item: tabs
+  const tabs=document.createElement("div");tabs.className="st-tabs";const t1=document.createElement("button"),t2=document.createElement("button");t1.type=t2.type="button";t1.textContent="From medicines";t2.textContent="Custom item";tabs.append(t1,t2);box.append(tabs);
+  const p1=document.createElement("div"),p2=document.createElement("div");box.append(p1,p2);
+  const show=n=>{t1.classList.toggle("on",n===1);t2.classList.toggle("on",n===2);p1.classList.toggle("hidden",n!==1);p2.classList.toggle("hidden",n!==2);};
+  t1.onclick=()=>{show(1);search.focus();};t2.onclick=()=>{show(2);cname.focus();};
+  // tab 1
+  const search=inp("search","","Search medicines");search.setAttribute("aria-label","Search medicines");p1.append(search);
+  const picked=new Map();const listEl=document.createElement("div");listEl.className="st-pick";p1.append(listEl);
+  const count=document.createElement("p");count.className="st-note";p1.append(count);
+  const have=new Set(g.items.filter(i=>i.kind==="medicine").map(i=>i.medicineId));
+  const paint=()=>{
+   listEl.replaceChildren();const q=norm(search.value);
+   const all=asArr(ctx.medicines()).filter(m=>m&&m.id&&m.name&&(!q||norm(m.name).includes(q))).sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{sensitivity:"base",numeric:true})).slice(0,80);
+   for(const m of all){
+    const row=document.createElement("label");row.className="st-pick-row"+(have.has(m.id)?" off":"");
+    const cb=document.createElement("input");cb.type="checkbox";cb.checked=picked.has(m.id)||have.has(m.id);cb.disabled=have.has(m.id);
+    cb.onchange=()=>{if(cb.checked)picked.set(m.id,m);else picked.delete(m.id);count.textContent=picked.size?picked.size+" selected":"";};
+    const t=document.createElement("span");t.innerHTML="<b>"+esc(m.name)+"</b><small>"+(have.has(m.id)?"Already in this group":esc(m.unit||"")+" · "+money(m.price??m.tabletPrice))+"</small>";
+    row.append(cb,t);listEl.append(row);
+   }
+   if(!all.length){const n=document.createElement("p");n.className="st-none";n.textContent="No medicines found.";listEl.append(n);}
+  };
+  search.oninput=paint;paint();
+  const add1=btn("st-btn primary grow","Add selected","",async()=>{if(!picked.size){count.textContent="Tick at least one medicine.";return;}const gg=clean(g);for(const m of picked.values())gg.items.push({id:uid8(),kind:"medicine",medicineId:m.id,name:m.name,unit:m.unit||"",qty:1});await persistGroup(normGroup(gg));closeAppModal();render();notify(picked.size+" item"+(picked.size>1?"s":"")+" added to "+g.name,"success",2600);});
+  p1.append(actionsRow(btn("st-btn ghost","Cancel","",()=>closeAppModal()),add1));
+  // tab 2
+  const cname=inp("text","","e.g. Cotton roll");cname.maxLength=60;const cunit=unitSelect("Piece");const cprice=inp("number","","Ask when used");cprice.min="0";cprice.step="any";const cq=inp("number",1);cq.min="1";cq.step="1";
+  p2.append(field("Item name",cname));const two=document.createElement("div");two.className="st-two";two.append(field("Unit",cunit),field("Price (Rs.)",cprice,"Leave empty to ask each time"));p2.append(two);p2.append(field("Default quantity",cq));
+  const cerr=document.createElement("p");cerr.className="st-err";p2.append(cerr);
+  const add2=btn("st-btn primary grow","Add custom item","",async()=>{const n=cname.value.trim();if(!n){cerr.textContent="Give the item a name.";cname.focus();return;}const gg=clean(g);if(gg.items.some(x=>x.kind==="custom"&&norm(x.name)===norm(n))){cerr.textContent="This group already has an item with that name.";return;}const o={id:uid8(),kind:"custom",name:n,unit:cunit.value,qty:Math.max(1,Math.floor(Number(cq.value))||1)};const pv=Number(cprice.value);if(pv>0)o.price=pv;gg.items.push(o);await persistGroup(normGroup(gg));closeAppModal();render();notify("Item added to "+g.name,"success",2400);});
+  p2.append(actionsRow(btn("st-btn ghost","Cancel","",()=>closeAppModal()),add2));
+  cname.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();add2.click();}});
+  show(1);openAppModal(box,"Add item",g.name,"sets");setTimeout(()=>search.focus(),30);
+ }
+ function unitSelect(cur){const s=document.createElement("select");const list=UNITS.includes(cur)||!cur?UNITS:[cur,...UNITS];list.forEach(u=>{const o=document.createElement("option");o.value=u;o.textContent=u;if(u===(cur||"Piece"))o.selected=true;s.append(o);});return s;}
+ function removeBtn(g,it){return btn("st-btn danger",ico("trash")+"Remove","",async()=>{if(!await confirmAction("Remove item","Remove \""+(it.name||resolve(it).name)+"\" from "+g.name+"? It is also taken out of this group's sets.","Remove item"))return;const gg=clean(g);gg.items=gg.items.filter(x=>x.id!==it.id);gg.sets.forEach(s=>{s.items=s.items.filter(x=>x.itemId!==it.id);});cart=cart.filter(l=>l.itemId!==it.id);saveCart();await persistGroup(normGroup(gg));closeAppModal();render();});}
+ function setModal(g,s,preset){
+  if(!needEdit())return;
+  if(!g.items.length){notify("Add some items to this group first.","warning",3600);return;}
+  const nu=!s;const d=s?clean(s):{id:uid8(),name:"",items:preset||[]};
+  const box=modalShell();const name=inp("text",d.name,"e.g. Burn dressing");name.maxLength=60;box.append(field("Set name",name));
+  const hint=document.createElement("p");hint.className="st-note";hint.textContent="Tick the items in this set and choose how many of each.";box.append(hint);
+  const list=document.createElement("div");list.className="st-pick";box.append(list);
+  const rows=[];
+  for(const it of g.items){
+   const cur=d.items.find(x=>x.itemId===it.id);const rs=resolve(it);
+   const row=document.createElement("div");row.className="st-pick-row"+(rs.ok?"":" off");
+   const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!cur;cb.disabled=!rs.ok;cb.setAttribute("aria-label","Include "+rs.name);
+   const t=document.createElement("span");t.innerHTML="<b>"+esc(rs.name)+"</b><small>"+(rs.ok?esc(rs.unit):esc(rs.why))+"</small>";
+   const q=inp("number",cur?cur.qty:it.qty);q.min="1";q.step="1";q.className="st-qin";q.setAttribute("aria-label","Quantity of "+rs.name);q.disabled=!cb.checked;
+   cb.onchange=()=>{q.disabled=!cb.checked;if(cb.checked)q.focus();};
+   row.append(cb,t,q);list.append(row);rows.push({it,cb,q});
+  }
+  const err=document.createElement("p");err.className="st-err";box.append(err);
+  const save=btn("st-btn primary grow","Save set","",async()=>{const n=name.value.trim();if(!n){err.textContent="Give the set a name.";name.focus();return;}const chosen=rows.filter(r=>r.cb.checked).map(r=>({itemId:r.it.id,qty:Math.max(1,Math.floor(Number(r.q.value))||1)}));if(!chosen.length){err.textContent="Tick at least one item.";return;}
+   if(g.sets.some(x=>x.id!==d.id&&x.name.toLowerCase()===n.toLowerCase())){err.textContent="A set with this name already exists in this group.";name.focus();return;}
+   const gg=clean(g);const rec={id:d.id,name:n,items:chosen};const i=gg.sets.findIndex(x=>x.id===d.id);if(i<0)gg.sets.push(rec);else gg.sets[i]=rec;await persistGroup(normGroup(gg));closeAppModal();render();notify("Set saved","success",2200);});
+  const acts=[btn("st-btn ghost","Cancel","",()=>closeAppModal()),save];
+  if(!nu)acts.unshift(btn("st-btn danger",ico("trash")+"Delete","",async()=>{if(await confirmAction("Delete set","Delete the set \""+s.name+"\"? The items stay in the group.","Delete set")){const gg=clean(g);gg.sets=gg.sets.filter(x=>x.id!==s.id);await persistGroup(normGroup(gg));closeAppModal();render();}}));
+  box.append(actionsRow(...acts));
+  openAppModal(box,nu?"New set":"Edit set",g.name,"sets");setTimeout(()=>name.focus(),30);
+ }
+
+ // ---------- starter groups ----------
+ function openStarters(){
+  if(!needEdit())return;
+  const box=modalShell();const p=document.createElement("p");p.className="st-note";p.textContent="Pick the groups you want. Items that match your medicine list are linked to it automatically (their prices stay live). The rest become custom items whose price is asked when used. You can change everything afterwards.";box.append(p);
+  const list=document.createElement("div");list.className="st-pick";box.append(list);const rows=[];
+  for(const s of STARTERS){
+   const exists=groups.some(g=>norm(g.name)===norm(s.name));
+   const row=document.createElement("label");row.className="st-pick-row"+(exists?" off":"");const cb=document.createElement("input");cb.type="checkbox";cb.checked=!exists;cb.disabled=exists;
+   const t=document.createElement("span");t.innerHTML="<b>"+esc(s.name)+"</b><small>"+(exists?"Already created":s.items.length+" items · "+s.sets.length+" ready sets")+"</small>";row.append(cb,t);list.append(row);rows.push({s,cb});
+  }
+  const go=btn("st-btn primary grow","Add selected groups","",async()=>{
+   const chosen=rows.filter(r=>r.cb.checked&&!r.cb.disabled).map(r=>r.s);if(!chosen.length){closeAppModal();return;}
+   let linked=0,custom=0;const meds=asArr(ctx.medicines()).filter(m=>m&&m.id&&m.name);
+   for(const s of chosen){
+    const items=[],byName=new Map();
+    for(const [nm,unit,words] of s.items){
+     const m=meds.find(x=>{const n=norm(x.name);return words.every(w=>n.includes(w));});
+     const it=m?{id:uid8(),kind:"medicine",medicineId:m.id,name:m.name,unit:m.unit||unit,qty:1}:{id:uid8(),kind:"custom",name:nm,unit,qty:1};
+     if(m)linked++;else custom++;items.push(it);byName.set(nm,it);
+    }
+    const sets=s.sets.map(([sn,map])=>({id:uid8(),name:sn,items:Object.entries(map).filter(([k])=>byName.has(k)).map(([k,q])=>({itemId:byName.get(k).id,qty:q}))}));
+    await persistGroup(normGroup({id:uid8(),name:s.name,color:s.color,icon:s.icon,order:groups.length,items,sets}));
+   }
+   closeAppModal();render();notify(chosen.length+" group"+(chosen.length>1?"s":"")+" added: "+linked+" linked to medicines, "+custom+" custom","success",5200);
+  });
+  box.append(actionsRow(btn("st-btn ghost","Cancel","",()=>closeAppModal()),go));
+  openAppModal(box,"Starter groups","Ready-made OT, Dressing and Detention groups","sets");
+ }
+
+ // ---------- backup ----------
+ const exportData=()=>clean(groups);
+ async function restore(rows){
+  let n=0;
+  for(const r of asArr(rows)){if(!r||!r.id||!r.name)continue;await persistGroup(normGroup(r));n++;}
+  render();return n;
+ }
+ return {start,stop,render,exportData,restore,count:()=>groups.length};
+}

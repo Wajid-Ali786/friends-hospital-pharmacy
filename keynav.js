@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const PAGES = [
   ["billing", "KeyB", "B", "billSearch"],
   ["medicines", "KeyM", "M", "medicineSearch"],
+  ["sets", "KeyT", "T", "stSearch"],
   ["stock", "KeyS", "S", "stockSearch"],
   ["history", "KeyH", "H", "historySearch"],
   ["refund", "KeyR", "R", "refundReturnSearch"],
