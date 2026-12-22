@@ -29,7 +29,7 @@ async function ensureAccountEpoch(uid,dbRef){
  }
  accountEpoch=epoch;return epoch;
 }
-function resetAccountMemory(){medicines=[];bill=[];pendingBills=[];savedBills=[];refundReturns=[];refundPurchases=[];refundDraftLoaded=false;roundingApplied=0;roundingBase=null;editingBillId=null;editingBillCreatedAt=0;medicineModeEnabled=false;syncNotice="";syncBlocked=false;if($("medicineEditMode"))$("medicineEditMode").checked=false;for(const id of ["patientName","tokenNumber","refundPatientName","refundTokenNumber","discount"])if($(id))$(id).value=id==="discount"?"0":"";setDiscountEditor(false);renderBill();renderPendingBills();renderRefundWorkspace();renderMedicines();renderBillingHistory();}
+function resetAccountMemory(){medicines=[];bill=[];pendingBills=[];savedBills=[];refundReturns=[];refundPurchases=[];refundDraftLoaded=false;roundingApplied=0;roundingBase=null;editingBillId=null;editingBillCreatedAt=0;medicineModeEnabled=false;syncNotice="";syncBlocked=false;if($("medicineEditMode"))$("medicineEditMode").checked=false;for(const id of ["patientName","tokenNumber","refundPatientName","refundTokenNumber","discount"])if($(id))$(id).value=id==="discount"?"0":"";setDiscountEditor(false);setPackage(false);renderBill();renderPendingBills();renderRefundWorkspace();renderMedicines();renderBillingHistory();}
 let medicines=[],bill=[],unsubscribe=null,historyUnsubscribe=null,currentUser=null,roundingApplied=0,roundingBase=null,savedBills=[],editingBillId=null,editingBillCreatedAt=0,syncPromise=null,syncRetryTimer=null,syncRetryDelay=5000,syncNotice="",medicineModeEnabled=true,medicineImageDraft="",medicineImageRotation=0,medicineImageCrop=false,medicineVisibleCount=9,historyVisibleCount=9,historyObserver=null;
 // Free (Spark) plan: Firebase Storage needs a paid plan, so photos are saved compressed inside Firestore. Set to true only after enabling Storage.
 const USE_FIREBASE_STORAGE=false;
@@ -37,6 +37,8 @@ let historyOwnerUid=null,ignoreSyncBackoff=false,pendingPanelBusy=false,pendingP
 const asArray=value=>Array.isArray(value)?value:[];
 const $=id=>document.getElementById(id),money=n=>"Rs. "+Number(n||0).toFixed(2),wholeMoney=n=>"Rs. "+Math.round(Number(n)||0).toLocaleString("en-PK"),medicinePriceText=n=>{const v=Number(n)||0;return "Rs. "+(Number.isInteger(v)?v.toLocaleString("en-PK"):String(v));};
 const show=(id,yes)=>$(id).classList.toggle("hidden",!yes);
+function isPackageBill(){return !!($("pkgOn")&&$("pkgOn").checked);}
+function setPackage(on,name){if(!$("pkgOn"))return;on=!!on;$("pkgOn").checked=on;$("pkgName").value=on?(name||""):"";$("pkgNameWrap").classList.toggle("hidden",!on);$("pkgToggleRow").classList.toggle("on",on);const dt=document.querySelector(".discount-tools");if(dt)dt.classList.toggle("hidden",on);}
 function setDiscountEditor(open){const toggle=$("discountToggle"),field=$("discountField");if(!toggle||!field)return;toggle.classList.toggle("hidden",open);field.classList.toggle("hidden",!open);toggle.setAttribute("aria-expanded",String(open));}
 // Keep the discount editor open while a discount is entered; outside clicks must not erase it.
 
@@ -618,8 +620,8 @@ function applyMedicineRounding(extra){
 }
 
 let pendingBills=[];
-function draftHasContent(){return bill.length>0||$("patientName").value.trim()||$("tokenNumber").value.trim()||Number($("discount").value)>0;}
-function makeActiveDraft(){bill=asArray(bill).filter(x=>x&&typeof x==="object");return {patientName:$("patientName").value.trim(),tokenNumber:$("tokenNumber").value.trim(),discount:Number($("discount").value)||0,items:bill.map(x=>({...x})),roundingApplied,roundingBase,updatedAt:Date.now()};}
+function draftHasContent(){return bill.length>0||$("patientName").value.trim()||$("tokenNumber").value.trim()||Number($("discount").value)>0||isPackageBill();}
+function makeActiveDraft(){bill=asArray(bill).filter(x=>x&&typeof x==="object");return {patientName:$("patientName").value.trim(),tokenNumber:$("tokenNumber").value.trim(),discount:Number($("discount").value)||0,isPackage:isPackageBill(),packageName:isPackageBill()?$("pkgName").value.trim():"",items:bill.map(x=>({...x})),roundingApplied,roundingBase,updatedAt:Date.now()};}
 async function persistActiveDraft(){if(!localDB||editingBillId)return;const d=makeActiveDraft();if(draftHasContent())await localDB.put("meta",d,"activeBillDraft");else await localDB.delete("meta","activeBillDraft");}
 async function loadPendingBills(){if(!localDB)return;pendingBills=asArray(await localDB.get("meta","pendingBills")).filter(item=>item&&typeof item==="object");renderPendingBills();}
 async function persistPendingBills(){pendingBills=asArray(pendingBills).filter(item=>item&&typeof item==="object");if(localDB)await localDB.put("meta",pendingBills,"pendingBills");renderPendingBills();}
@@ -645,12 +647,12 @@ async function holdCurrentBill(){
  if(!draftHasContent())return false;
  if(editingBillId){notify("Finish or cancel the saved bill edit before holding another bill","warning");return false;}
  if(!$("patientName").value.trim()){showBillValidation([{field:"patient",text:"Patient name is required before holding this bill"}]);notify("Enter patient name before holding this bill","warning");return false;}
- pendingBills.unshift({id:crypto.randomUUID(),...makeActiveDraft()});await persistPendingBills();bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);roundingApplied=0;roundingBase=null;await localDB.delete("meta","activeBillDraft");renderBill();$("billMessage").textContent="";$("billMessage").classList.remove("validation-alert");notify("Bill moved to Pending Bills","success");return true;
+ pendingBills.unshift({id:crypto.randomUUID(),...makeActiveDraft()});await persistPendingBills();bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);setPackage(false);roundingApplied=0;roundingBase=null;await localDB.delete("meta","activeBillDraft");renderBill();$("billMessage").textContent="";$("billMessage").classList.remove("validation-alert");notify("Bill moved to Pending Bills","success");return true;
 }
 async function resumePendingBill(id){
  const d=pendingBills.find(x=>x.id===id);if(!d)return;
  if(draftHasContent()){const ok=await confirmAction("Hold current bill?","Your current bill has unsaved details. Hold it before opening this patient?","Hold & switch");if(!ok)return;const held=await holdCurrentBill();if(!held)return;}
- pendingBills=pendingBills.filter(x=>x.id!==id);await persistPendingBills();bill=asArray(d.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=d.patientName||"";$("tokenNumber").value=d.tokenNumber||"";$("discount").value=String(d.discount||0);roundingApplied=Number(d.roundingApplied)||0;roundingBase=d.roundingBase??null;setDiscountEditor(Number(d.discount)>0);await localDB.delete("meta","activeBillDraft");$("billMessage").textContent="";$("billMessage").classList.remove("validation-alert");renderBill();notify("Pending bill opened","info");$("patientName").focus();
+ pendingBills=pendingBills.filter(x=>x.id!==id);await persistPendingBills();bill=asArray(d.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=d.patientName||"";$("tokenNumber").value=d.tokenNumber||"";$("discount").value=String(d.discount||0);roundingApplied=Number(d.roundingApplied)||0;roundingBase=d.roundingBase??null;setDiscountEditor(Number(d.discount)>0);setPackage(d.isPackage===true,d.packageName);await localDB.delete("meta","activeBillDraft");$("billMessage").textContent="";$("billMessage").classList.remove("validation-alert");renderBill();notify("Pending bill opened","info");$("patientName").focus();
 }
 
 let quantityTouch=null,quantityTouchHeld=false,quantityHoldTimer=null,quantityRepeatTimer=null,quantityHoldItem=null,quantityHoldDelta=0,quantitySuppressClick=false,quantityDraftChanged=false;
@@ -722,15 +724,16 @@ function renderBill(){
   row.append(serial,nameWrap,controls,price,del);root.append(row);
  });
  const sub=bill.reduce((sum,item)=>sum+Math.max(0,Number(item.qty)||0)*Math.max(0,Number(item.price)||0),0);
- const discount=Math.min(sub,Math.max(0,Number($("discount").value)||0));
+ const pkg=isPackageBill();
+ const discount=pkg?sub:Math.min(sub,Math.max(0,Number($("discount").value)||0));
  const base=Math.max(0,sub-discount);roundingBase=base;
  const currentAdjustment=bill.reduce((sum,item)=>sum+(item.kind==="custom"?0:(Number(item.adjustment)||0)),0);
  const eligible=bill.some(item=>item.kind!=="custom"&&item.roundingAllowed);
- const suggestion=currentAdjustment>0?0:roundingSuggestion(base);
+ const suggestion=pkg||currentAdjustment>0?0:roundingSuggestion(base);
  $("subtotal").textContent=wholeMoney(sub);$("roundingAmount").textContent=suggestion>0?"+ "+money(suggestion):"";
  $("roundingApply").classList.toggle("hidden",!(suggestion>0));$("roundingApply").disabled=!(suggestion>0&&eligible);$("roundingApply").textContent="Apply";
  $("roundingAppliedLabel").textContent=currentAdjustment>0?"Medicine prices adjusted: + "+money(currentAdjustment):(suggestion>0&&!eligible?"Rounding available — select at least one medicine marked “Rounding Allowed” to apply.":"");
- $("finalTotal").textContent=wholeMoney(base+currentAdjustment);
+ $("finalTotal").textContent=wholeMoney(pkg?0:base+currentAdjustment);
  $("roundingApply").onclick=()=>{
   if(!eligible){$("billMessage").textContent="Select a medicine marked Rounding Allowed first.";return;}
   const adjusted=applyMedicineRounding(suggestion);
@@ -882,7 +885,7 @@ function addLinesToBill(lines){
  return n;
 }
 const sets=createSets({$,notify,openAppModal,closeAppModal,confirmAction,medicines:()=>medicines,editMode:()=>medicineModeEnabled,uid:()=>currentUser?.uid,localDB:()=>localDB,db,collection,onSnapshot,queue:(id,type,data,coll)=>queueChange(id,type,data,coll),flush:()=>flushQueue(),addLinesToBill});
-onAuthStateChanged(auth,async user=>{const transition=++authTransition;currentUser=user;if(user){setupRecoveryAdmin(user);await openUserDB(user.uid);if(transition!==authTransition||!localDB||currentUser?.uid!==user.uid)return;const dbRef=localDB;try{await ensureAccountEpoch(user.uid,dbRef);if(transition!==authTransition||localDB!==dbRef)return;const savedEditPassword=await dbRef.get("meta","medicineEditPassword");medicineModeEnabled=false;medicineModeUntil=0;await dbRef.put("meta",false,"medicineModeEnabled").catch(()=>{});const editToggle=$("medicineEditMode");if(editToggle)editToggle.checked=medicineModeEnabled;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();const activeDraft=await dbRef.get("meta","activeBillDraft");if(activeDraft){bill=asArray(activeDraft.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=activeDraft.patientName||"";$("tokenNumber").value=activeDraft.tokenNumber||"";$("discount").value=String(activeDraft.discount||0);roundingApplied=Number(activeDraft.roundingApplied)||0;roundingBase=activeDraft.roundingBase??null;setDiscountEditor(Number(activeDraft.discount)>0);renderBill();}const activeRefund=await dbRef.get("meta","activeRefundDraft");if(activeRefund){refundDraftLoaded=false;await loadRefundDraft();}}catch(err){console.error("Account initialization blocked:",err);if(transition!==authTransition||localDB!==dbRef)return;const networkFailure=!navigator.onLine||["unavailable","deadline-exceeded","auth/network-request-failed"].includes(err?.code);syncBlocked=!networkFailure;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;try{await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();}catch(localErr){console.warn("Local-only startup failed:",localErr);}notify(networkFailure?"Local records opened offline; cloud version check will retry when internet returns.":"Local records opened, but cloud sync is paused until Firebase rules and account version setup are deployed: "+(err?.message||"check Firebase"),"warning",7000);status();return;}if(transition!==authTransition||localDB!==dbRef)return;if(unsubscribe)unsubscribe();if(navigator.onLine){startCloudSync(user);startBillingHistory();flushQueue().catch(err=>console.warn("Pending sync will retry:",err));}status();}else{setupRecoveryAdmin(null);show("loginView",true);show("appView",false);if(unsubscribe){unsubscribe();unsubscribe=null;}if(historyUnsubscribe){historyUnsubscribe();historyUnsubscribe=null;}stock.stop();sets.stop();if(localDB){localDB.close();localDB=null;}resetAccountMemory();accountEpoch="";syncBlocked=false;}});
+onAuthStateChanged(auth,async user=>{const transition=++authTransition;currentUser=user;if(user){setupRecoveryAdmin(user);await openUserDB(user.uid);if(transition!==authTransition||!localDB||currentUser?.uid!==user.uid)return;const dbRef=localDB;try{await ensureAccountEpoch(user.uid,dbRef);if(transition!==authTransition||localDB!==dbRef)return;const savedEditPassword=await dbRef.get("meta","medicineEditPassword");medicineModeEnabled=false;medicineModeUntil=0;await dbRef.put("meta",false,"medicineModeEnabled").catch(()=>{});const editToggle=$("medicineEditMode");if(editToggle)editToggle.checked=medicineModeEnabled;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();const activeDraft=await dbRef.get("meta","activeBillDraft");if(activeDraft){bill=asArray(activeDraft.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=activeDraft.patientName||"";$("tokenNumber").value=activeDraft.tokenNumber||"";$("discount").value=String(activeDraft.discount||0);roundingApplied=Number(activeDraft.roundingApplied)||0;roundingBase=activeDraft.roundingBase??null;setDiscountEditor(Number(activeDraft.discount)>0);setPackage(activeDraft.isPackage===true,activeDraft.packageName);renderBill();}const activeRefund=await dbRef.get("meta","activeRefundDraft");if(activeRefund){refundDraftLoaded=false;await loadRefundDraft();}}catch(err){console.error("Account initialization blocked:",err);if(transition!==authTransition||localDB!==dbRef)return;const networkFailure=!navigator.onLine||["unavailable","deadline-exceeded","auth/network-request-failed"].includes(err?.code);syncBlocked=!networkFailure;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;try{await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();}catch(localErr){console.warn("Local-only startup failed:",localErr);}notify(networkFailure?"Local records opened offline; cloud version check will retry when internet returns.":"Local records opened, but cloud sync is paused until Firebase rules and account version setup are deployed: "+(err?.message||"check Firebase"),"warning",7000);status();return;}if(transition!==authTransition||localDB!==dbRef)return;if(unsubscribe)unsubscribe();if(navigator.onLine){startCloudSync(user);startBillingHistory();flushQueue().catch(err=>console.warn("Pending sync will retry:",err));}status();}else{setupRecoveryAdmin(null);show("loginView",true);show("appView",false);if(unsubscribe){unsubscribe();unsubscribe=null;}if(historyUnsubscribe){historyUnsubscribe();historyUnsubscribe=null;}stock.stop();sets.stop();if(localDB){localDB.close();localDB=null;}resetAccountMemory();accountEpoch="";syncBlocked=false;}});
 
 $("openSetsBtn")?.addEventListener("click",()=>document.querySelector('.nav[data-page="sets"]')?.click());
 $("deleteMedicinesBtn").onclick=()=>{
@@ -969,6 +972,8 @@ $("billSearch").addEventListener("keydown",e=>{
   if(add)add.click();
  }
 });
+$("pkgOn").onchange=()=>{const on=$("pkgOn").checked;if(on){clearMedicineRounding();$("discount").value="0";setDiscountEditor(false);}setPackage(on,$("pkgName").value);if(on)$("pkgName").focus();renderBill();persistActiveDraft().catch(console.warn);};
+$("pkgName").oninput=()=>persistActiveDraft().catch(console.warn);
 $("discount").oninput=()=>{const field=$("discount"),sub=bill.reduce((sum,item)=>sum+Math.max(0,Number(item.qty)||0)*Math.max(0,Number(item.price)||0),0);if(field.value!==""&&Number(field.value)<0)field.value="0";else if(Number(field.value)>sub)field.value=String(sub);if(Number($("discount").value)>0)setDiscountEditor(true);clearMedicineRounding();renderBill();persistActiveDraft().catch(console.warn);};$("discountToggle").onclick=()=>{setDiscountEditor(true);const field=$("discount");field.focus();field.select();};$("patientName").addEventListener("input",()=>persistActiveDraft().catch(console.warn));$("tokenNumber").addEventListener("input",()=>persistActiveDraft().catch(console.warn));$("patientName").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("tokenNumber").focus();$("tokenNumber").select();}});$("tokenNumber").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const first=$("billItems").querySelector(".qty-controls input");if(first){first.focus();first.select();}else $("billSearch").focus();}});$("holdBill").onclick=holdCurrentBill;
 
 let refundReturns=[],refundPurchases=[],refundDraftLoaded=false,refundSaving=false,editingRefundId=null,editingRefundOriginal=null;
@@ -1188,14 +1193,15 @@ async function buildBillSnapshot(){
  if(errors.length){showBillValidation(errors);notify(errors.map(x=>x.text).join(" · "),"warning");return null;}
  showBillValidation([]);
  const subtotal=bill.reduce((sum,item)=>sum+Math.max(0,Number(item.qty)||0)*Math.max(0,Number(item.price)||0),0);
- const discount=Math.min(subtotal,Math.max(0,Number($("discount").value)||0));
- const rounding=bill.reduce((sum,item)=>sum+(item.kind==="custom"?0:(Number(item.adjustment)||0)),0);
- const finalTotal=Math.max(0,subtotal-discount)+rounding;
+ const pkg=isPackageBill();
+ const discount=pkg?subtotal:Math.min(subtotal,Math.max(0,Number($("discount").value)||0));
+ const rounding=pkg?0:bill.reduce((sum,item)=>sum+(item.kind==="custom"?0:(Number(item.adjustment)||0)),0);
+ const finalTotal=pkg?0:Math.max(0,subtotal-discount)+rounding;
  const adjustedItems=bill.map(item=>{const quantity=Math.max(1,Number(item.qty)||1),lineTotal=billItemTotal(item);return {kind:item.kind==="custom"?"custom":"medicine",...(item.kind==="custom"?{}:{medicineId:item.id,...(item.packId?{packingId:item.packId}:{})}),name:item.name,unit:item.unit||"",quantity,unitPrice:Number(item.price)||0,originalUnitPrice:Number(item.price)||0,isFixedCharge:item.kind==="custom"&&item.isFixedCharge===true,lineAdjustment:item.kind==="custom"?0:(Number(item.adjustment)||0),roundingAllowed:item.kind!=="custom"&&item.roundingAllowed===true,lineTotal};});
  const now=new Date();
  const previous=editingBillId?savedBills.find(x=>x.id===editingBillId):null;
  const receiptNumber=previous?.receiptNumber||await nextBillNumber();
- return {id:editingBillId||crypto.randomUUID(),receiptNumber,patientName,age:$("tokenNumber").value.trim()||"",...(previous?.tokenNumber?{tokenNumber:previous.tokenNumber}:{}),items:adjustedItems.map((item,index)=>({...item,itemNumber:index+1})),subtotal,discount,rounding,finalTotal,stockApplied:stock.billEffect(adjustedItems),createdAt:previous?.createdAt||now.toISOString(),createdAtMillis:previous?.createdAtMillis||now.getTime(),ownerUid:currentUser.uid};
+ return {id:editingBillId||crypto.randomUUID(),receiptNumber,patientName,age:$("tokenNumber").value.trim()||"",...(previous?.tokenNumber?{tokenNumber:previous.tokenNumber}:{}),items:adjustedItems.map((item,index)=>({...item,itemNumber:index+1})),subtotal,discount,rounding,finalTotal,...(pkg?{isPackage:true,packageName:$("pkgName").value.trim()||"Package"}:{}),stockApplied:stock.billEffect(adjustedItems),createdAt:previous?.createdAt||now.toISOString(),createdAtMillis:previous?.createdAtMillis||now.getTime(),ownerUid:currentUser.uid};
 }
 let billSaving=false,medicineSaving=false,deletingBillId="";
 async function saveCurrentBill({printAfter=false}={}){
@@ -1213,7 +1219,7 @@ async function saveCurrentBill({printAfter=false}={}){
   $("billMessage").textContent="";
   if(navigator.onLine)flushQueue().then(async()=>{const stillPending=(await listPendingMeta(localDB)).some(job=>(job.collectionName||"medicines")==="bills"&&(job.targetId||job.id)===snapshot.id);if(stillPending)notify("Bill saved on this device; Firebase sync is still pending · "+snapshot.receiptNumber,"warning",4200);else notify("Bill synced successfully · "+snapshot.receiptNumber,"success",2600);}).catch(err=>{console.warn("Bill sync pending:",err);notify("Bill saved on this device; sync will retry when online","warning",4200);});
   else notify("Bill saved on this device; waiting for internet to sync","info",3600);
-  bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);roundingApplied=0;roundingBase=null;await localDB.delete("meta","activeBillDraft");renderBill();notify((wasEditing?"Bill updated: ":"Bill saved: ")+snapshot.receiptNumber,"success");if(document.documentElement.dataset.input==="kbd"&&!wasEditing)setTimeout(()=>$("billSearch")?.focus(),80);
+  bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);setPackage(false);roundingApplied=0;roundingBase=null;await localDB.delete("meta","activeBillDraft");renderBill();notify((wasEditing?"Bill updated: ":"Bill saved: ")+snapshot.receiptNumber,"success");if(document.documentElement.dataset.input==="kbd"&&!wasEditing)setTimeout(()=>$("billSearch")?.focus(),80);
   if(printAfter){showReceipt(snapshot);printReceipt();notify("Receipt ready to print: "+snapshot.receiptNumber,"success");}
  }catch(err){console.error("Save bill failed:",err);$("billMessage").classList.remove("validation-alert");$("billMessage").textContent="Bill could not be saved: "+(err?.message||"Unknown error");notify("Bill could not be saved: "+(err?.message||"Please try again"),"error",5200);}
  finally{billSaving=false;releaseBill();$("saveBill").disabled=false;$("printBill").disabled=false;}
@@ -1246,7 +1252,7 @@ function localDateKey(date){return [date.getFullYear(),String(date.getMonth()+1)
 function dateHeading(date){const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);if(localDateKey(date)===localDateKey(today))return "Today";if(localDateKey(date)===localDateKey(yesterday))return "Yesterday";return date.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});}
 function historyHaystack(x){
  if(x.__hay)return x.__hay;
- const d=billDate(x),parts=[x.receiptNumber,x.patientName,x.age,x.tokenNumber,x.finalTotal,x.cashAmount,x.transactionType==="refund"?"refund exchange":"bill",dateHeading(d),d.toLocaleDateString("en-GB"),localDateKey(d),...asArray(x.items).map(i=>i&&i.name),...asArray(x.refundItems).map(i=>i&&i.name),...asArray(x.newItems).map(i=>i&&i.name)];
+ const d=billDate(x),parts=[x.receiptNumber,x.patientName,x.isPackage===true?"package "+(x.packageName||""):"",x.age,x.tokenNumber,x.finalTotal,x.cashAmount,x.transactionType==="refund"?"refund exchange":"bill",dateHeading(d),d.toLocaleDateString("en-GB"),localDateKey(d),...asArray(x.items).map(i=>i&&i.name),...asArray(x.refundItems).map(i=>i&&i.name),...asArray(x.newItems).map(i=>i&&i.name)];
  const hay=parts.filter(v=>v!==undefined&&v!==null).join(" ").toLowerCase();
  try{Object.defineProperty(x,"__hay",{value:hay,enumerable:false,configurable:true});}catch{}
  return hay;
@@ -1265,7 +1271,7 @@ function renderBillingHistory(){
   const section=document.createElement("section");section.className="history-date-group";
   const heading=document.createElement("div");heading.className="history-date-heading";const label=document.createElement("b");label.textContent=dateHeading(group.date);const count=document.createElement("small");count.textContent=group.items.length+" "+(group.items.length===1?"bill":"bills");heading.append(label,count);section.append(heading);
   group.items.forEach(item=>{
-   const row=document.createElement("div");row.className="history-row";row.tabIndex=0;row.setAttribute("role","button");row.setAttribute("aria-label","Open receipt "+(item.receiptNumber||""));const info=document.createElement("span");info.className="history-info";info.innerHTML="<b></b><small></small>";info.querySelector("b").textContent=item.patientName||"Patient";info.querySelector("small").textContent=(item.transactionType==="refund"?"Refund / Exchange · ":"")+(item.receiptNumber||"Receipt")+" · "+billDate(item).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+   const row=document.createElement("div");row.className="history-row";row.tabIndex=0;row.setAttribute("role","button");row.setAttribute("aria-label","Open receipt "+(item.receiptNumber||""));const info=document.createElement("span");info.className="history-info";info.innerHTML="<b></b><small></small>";info.querySelector("b").textContent=item.patientName||"Patient";if(item.isPackage===true){const chip=document.createElement("span");chip.className="pkg-chip";chip.textContent="PACKAGE";info.querySelector("b").append(chip);}info.querySelector("small").textContent=(item.transactionType==="refund"?"Refund / Exchange · ":"")+(item.receiptNumber||"Receipt")+" · "+billDate(item).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
    const total=document.createElement("strong");total.textContent=item.transactionType==="refund"?(item.cashDirection==="refund"?"− ":item.cashDirection==="collect"?"+ ":"")+wholeMoney(item.cashAmount):wholeMoney(item.finalTotal);if(item.transactionType==="refund")total.classList.add(item.cashDirection==="refund"?"history-refund-out":"history-refund-in");row.append(info,total);row.onclick=()=>{notify("Opening receipt "+item.receiptNumber,"info",2200);showReceipt(item);};row.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();notify("Opening receipt "+item.receiptNumber,"info",2200);showReceipt(item);}};
    if(billEditAllowed(item)){const actions=document.createElement("span");actions.className="history-actions";if(item.transactionType!=="refund"){const edit=document.createElement("button");edit.type="button";edit.className="tiny bill-edit-action";edit.textContent="Edit";edit.onclick=e=>{e.stopPropagation();beginBillEdit(item);};actions.append(edit);}const del=document.createElement("button");del.type="button";del.className="tiny danger bill-delete-action";del.innerHTML='<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M9 6V4h6v2m3 0-1 14H7L6 6m4 4v7m4-7v7"/></svg>';del.title="Delete bill";del.setAttribute("aria-label","Delete bill "+item.receiptNumber);del.onclick=e=>{e.stopPropagation();deleteSavedBill(item);};actions.append(del);row.append(actions);}section.append(row);
   });root.append(section);
@@ -1279,7 +1285,7 @@ function beginBillEdit(item){
  if(!editingBillId&&draftHasContent()){notify("Current bill is in progress — save or hold it first, then edit the saved bill.","warning",4800);return;}
  if(!billEditAllowed(item)){alert("This bill is locked after 1 hour.");renderBillingHistory();return;}
  editingBillId=item.id;editingBillCreatedAt=Number(item.createdAtMillis)||Date.now();
- $("patientName").value=item.patientName||"";$("tokenNumber").value=item.age||"";$("discount").value=Number(item.discount)||0;setDiscountEditor(Number(item.discount)>0);
+ $("patientName").value=item.patientName||"";$("tokenNumber").value=item.age||"";$("discount").value=Number(item.discount)||0;setDiscountEditor(Number(item.discount)>0&&item.isPackage!==true);setPackage(item.isPackage===true,item.packageName);
  bill=asArray(item.items).filter(line=>line&&typeof line==="object").map(line=>({id:line.medicineId||crypto.randomUUID(),...(line.packingId?{packId:line.packingId}:{}),kind:line.kind==="custom"?"custom":"medicine",name:line.name,unit:line.unit||(line.kind==="custom"?"Charge":"Piece"),qty:Number(line.quantity)||1,price:Number(line.originalUnitPrice??line.unitPrice)||0,isFixedCharge:line.kind==="custom"&&line.isFixedCharge===true,roundingAllowed:line.kind!=="custom"&&line.roundingAllowed===true,adjustment:line.kind==="custom"?0:(Number(line.lineAdjustment)||0)}));
  $("saveBill").textContent="Update";$("printBill").textContent="Update & Print";$("billMessage").textContent="";
  showEditBanner(item);
@@ -1295,7 +1301,7 @@ function showEditBanner(item){
  b.append(t,c);document.querySelector(".bill-panel")?.prepend(b);
 }
 function cancelBillEdit(){
- editingBillId=null;editingBillCreatedAt=0;bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);
+ editingBillId=null;editingBillCreatedAt=0;bill=[];$("patientName").value="";$("tokenNumber").value="";$("discount").value="0";setDiscountEditor(false);setPackage(false);
  $("saveBill").textContent="Save";$("printBill").textContent="Save & Print";$("billMessage").textContent="";
  renderBill();$("cancelBillEdit")?.remove();closeAppModal();document.querySelector('.nav[data-page="history"]').click();
 }
@@ -1358,6 +1364,7 @@ function showReceipt(item){
  const patient=document.createElement("strong");patient.className="receipt-patient";patient.textContent="PATIENT: "+(item.patientName||"—");
  const details=document.createElement("span");details.textContent=(item.age?"Age: "+item.age+" · ":item.tokenNumber?"Token: "+item.tokenNumber+" · ":"")+new Date(item.createdAtMillis||Date.now()).toLocaleString();
  meta.append(patient,details);root.append(meta);
+ if(item.isPackage===true){const pk=document.createElement("div");pk.className="receipt-package";pk.textContent="PACKAGE: "+(item.packageName||"Package");root.append(pk);}
  const table=document.createElement("div");table.className="receipt-lines";
  const head=document.createElement("div");head.className="receipt-line receipt-head";
  ["#","Item","Qty","Amount"].forEach(label=>{const cell=document.createElement("span");cell.textContent=label;head.append(cell);});
@@ -1373,7 +1380,8 @@ function showReceipt(item){
  });root.append(table);
  const summary=document.createElement("div");summary.className="receipt-summary";
  const addTotal=(label,value,kind="")=>{const row=document.createElement("div");row.className="receipt-summary-row"+(kind?" "+kind:"");const l=document.createElement("span");l.textContent=label;const v=document.createElement("b");v.textContent=Math.round(Number(value)||0).toLocaleString("en-PK");row.append(l,v);summary.append(row);};
- if(Number(item.discount)>0){addTotal("Subtotal",item.subtotal);addTotal("Discount",item.discount,"discount");addTotal("TOTAL",item.finalTotal,"final");}
+ if(item.isPackage===true){addTotal("Items worth",item.subtotal);addTotal("Covered by package",item.discount,"discount");addTotal("TOTAL",0,"final");}
+ else if(Number(item.discount)>0){addTotal("Subtotal",item.subtotal);addTotal("Discount",item.discount,"discount");addTotal("TOTAL",item.finalTotal,"final");}
  else addTotal("TOTAL",item.finalTotal,"final");
  root.append(summary);
  const footer=document.createElement("p");footer.className="receipt-thanks";footer.textContent="Thank you. Get well soon!";root.append(footer);
