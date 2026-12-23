@@ -32,26 +32,6 @@ const clean=o=>JSON.parse(JSON.stringify(o));
 const money=n=>"Rs. "+(Math.round((Number(n)||0)*100)/100).toLocaleString("en-US");
 const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
 
-// Starter ideas. "words" must all appear in a medicine name to link that medicine; otherwise the item becomes a custom item.
-const STARTERS=[
- {name:"OT Requirement",color:0,icon:"ot",items:[
-  ["Surgical gloves","Pair",["glove"]],["Surgical blade","Piece",["blade"]],["Suture","Pack",["suture"]],["Cotton roll","Piece",["cotton"]],["Gauze","Pack",["gauze"]],
-  ["Roller bandage","Piece",["bandage"]],["Betadine","Bottle",["betadine"]],["Spirit","Bottle",["spirit"]],["Syringe 5ml","Piece",["syringe","5"]],["Syringe 10ml","Piece",["syringe","10"]],
-  ["IV cannula","Piece",["cannula"]],["Normal saline","Bottle",["normal","saline"]],["Surgical mask","Piece",["mask"]],["Micropore tape","Piece",["micropore"]],["Lignocaine","Injection",["lignocaine"]]],
-  sets:[["Minor OT",{"Surgical gloves":2,"Surgical blade":1,"Suture":1,"Gauze":2,"Cotton roll":1,"Betadine":1,"Syringe 5ml":2,"Lignocaine":1}],
-        ["Major OT",{"Surgical gloves":4,"Surgical blade":2,"Suture":3,"Gauze":4,"Cotton roll":2,"Betadine":1,"Spirit":1,"Syringe 10ml":3,"IV cannula":1,"Normal saline":2,"Surgical mask":2,"Micropore tape":1}]]},
- {name:"Dressing Requirement",color:1,icon:"dress",items:[
-  ["Cotton roll","Piece",["cotton"]],["Gauze","Pack",["gauze"]],["Roller bandage","Piece",["bandage"]],["Micropore tape","Piece",["micropore"]],["Betadine","Bottle",["betadine"]],
-  ["Normal saline","Bottle",["normal","saline"]],["Hydrogen peroxide","Bottle",["peroxide"]],["Surgical gloves","Pair",["glove"]],["Burn cream","Piece",["burn"]],["Spirit","Bottle",["spirit"]]],
-  sets:[["Small wound",{"Cotton roll":1,"Gauze":1,"Roller bandage":1,"Betadine":1,"Surgical gloves":1}],
-        ["Burn dressing",{"Gauze":3,"Burn cream":1,"Roller bandage":2,"Normal saline":1,"Surgical gloves":1}],
-        ["Post-op dressing",{"Cotton roll":1,"Gauze":3,"Roller bandage":2,"Micropore tape":1,"Betadine":1,"Hydrogen peroxide":1,"Surgical gloves":1}]]},
- {name:"Detention",color:2,icon:"bed",items:[
-  ["IV cannula","Piece",["cannula"]],["IV set","Piece",["iv","set"]],["Normal saline","Bottle",["normal","saline"]],["Dextrose saline","Bottle",["dextrose"]],["Ringer's lactate","Bottle",["ringer"]],
-  ["Syringe 5ml","Piece",["syringe","5"]],["Surgical gloves","Pair",["glove"]],["Cotton roll","Piece",["cotton"]],["Spirit","Bottle",["spirit"]],["Micropore tape","Piece",["micropore"]]],
-  sets:[["IV drip set",{"IV cannula":1,"IV set":1,"Normal saline":1,"Cotton roll":1,"Spirit":1,"Micropore tape":1,"Surgical gloves":1}],
-        ["Injection set",{"Syringe 5ml":1,"Cotton roll":1,"Spirit":1,"Surgical gloves":1}]]}
-];
 
 export function createSets(ctx){
  const {$,notify,openAppModal,closeAppModal,confirmAction}=ctx;
@@ -151,12 +131,10 @@ export function createSets(ctx){
   const edit=lastEdit;
   // header
   const head=document.createElement("div");head.className="st-head";
-  head.innerHTML='<div><h3>Sets</h3><p>Pick a group, tap items or a ready set, then add everything to the bill in one go.</p></div>';
-  const tools=document.createElement("div");tools.className="st-head-tools";
-  if(edit){
-   tools.append(btn("st-btn ghost",ico("sparkle")+"Starter groups","",openStarters),btn("st-btn primary",ico("plus")+"New group","",()=>groupModal(null)));
-  }else if(!groups.length){tools.innerHTML='<span class="st-hint">Turn on Edit Mode in Settings to create groups</span>';}
-  head.append(tools);r.append(head);
+  head.innerHTML='<div><h3>Sets</h3><p>Ready lists for a job, like OT or Dressing. Tap what you need, then send it to the bill.</p></div>';
+  if(edit&&groups.length){const tools=document.createElement("div");tools.className="st-head-tools";tools.append(btn("st-btn primary",ico("plus")+"New group","",()=>groupModal(null)));head.append(tools);}
+  r.append(head);
+  if(groups.length){const how=document.createElement("ol");how.className="st-how";how.innerHTML='<li><b>1</b><span>Choose a group</span></li><li><b>2</b><span>Tap items or a set</span></li><li><b>3</b><span>Open Cart, then Add to bill</span></li>';r.append(how);}
   if(!groups.length){r.append(emptyState(edit));updateFab();return;}
   // group chips
   const chips=document.createElement("div");chips.className="st-chips";chips.setAttribute("role","tablist");
@@ -169,43 +147,45 @@ export function createSets(ctx){
   // group header
   const cur=active();
   const gh=document.createElement("div");gh.className="st-group-head";gh.style.setProperty("--gc",COLORS[cur.color]);
-  gh.innerHTML='<span class="st-group-ico">'+ico(cur.icon)+'</span><div><b>'+esc(cur.name)+'</b><small>'+cur.items.length+' items · '+cur.sets.length+' ready sets</small></div>';
-  if(edit){const act=document.createElement("div");act.className="st-group-actions";act.append(btn("st-btn ghost sm",ico("edit")+"Edit group","",()=>groupModal(cur)));gh.append(act);}
+  gh.innerHTML='<span class="st-group-ico">'+ico(cur.icon)+'</span><div><b>'+esc(cur.name)+'</b><small>'+cur.items.length+(cur.items.length===1?' item':' items')+' · '+cur.sets.length+(cur.sets.length===1?' ready set':' ready sets')+'</small></div>';
+  if(edit){const act=document.createElement("div");act.className="st-group-actions";act.append(btn("st-btn ghost sm",ico("edit")+"Rename / delete group","",()=>groupModal(cur)));gh.append(act);}
   r.append(gh);
   // ready sets
   const sec1=document.createElement("section");sec1.className="st-section";
-  sec1.innerHTML='<div class="st-sec-title"><h4>Ready sets</h4><span>Add a whole set with one tap</span></div>';
+  sec1.innerHTML='<div class="st-sec-title"><div><h4>Ready sets</h4><span>One tap adds everything in the set</span></div></div>';
+  if(edit)sec1.querySelector(".st-sec-title").append(btn("st-btn ghost sm",ico("plus")+"New set","New set",()=>setModal(cur,null)));
   const row=document.createElement("div");row.className="st-sets";
   for(const s of cur.sets){
    const names=s.items.map(i=>cur.items.find(x=>x.id===i.itemId)).filter(Boolean).map(x=>x.name||resolve(x).name);
    const card=document.createElement("article");card.className="st-set";
    card.innerHTML='<div class="st-set-top"><b>'+esc(s.name)+'</b><small>'+s.items.length+' items</small></div><p>'+esc(names.slice(0,4).join(", "))+(names.length>4?" +"+(names.length-4)+" more":"")+'</p>';
    const acts=document.createElement("div");acts.className="st-set-actions";
-   const add=btn("st-btn primary sm",ico("cart")+"Add all","Add set "+s.name+" to cart",()=>applySet(cur,s));add.dataset.fk="s"+s.id;acts.append(add);
+   const add=btn("st-btn primary sm",ico("cart")+"Add set","Add set "+s.name+" to cart",()=>applySet(cur,s));add.dataset.fk="s"+s.id;acts.append(add);
    if(edit)acts.append(btn("st-btn ghost sm icon",ico("edit"),"Edit set "+s.name,()=>setModal(cur,s)));
    card.append(acts);row.append(card);
   }
-  if(edit)row.append(btn("st-set st-new","<span>"+ico("plus")+"</span><b>New set</b><small>Choose items and quantities</small>","New set",()=>setModal(cur,null)));
-  if(!cur.sets.length&&!edit){const none=document.createElement("p");none.className="st-none";none.textContent="No ready sets yet. Tap items below to build your cart.";row.append(none);}
+  if(!cur.sets.length){const none=document.createElement("p");none.className="st-none";none.textContent=edit?"No sets yet. A set is a saved list of items (for example “Minor OT”). Tap New set to make one.":"No ready sets here. Tap items below instead.";row.append(none);}
   sec1.append(row);r.append(sec1);
   // items
   const sec2=document.createElement("section");sec2.className="st-section";
-  const top=document.createElement("div");top.className="st-sec-title";top.innerHTML="<h4>Items</h4>";
+  const top=document.createElement("div");top.className="st-sec-title";top.innerHTML="<div><h4>Items</h4><span>Tap + to put an item in the cart</span></div>";
+  if(edit)top.append(btn("st-btn ghost sm",ico("plus")+"Add item","Add item",()=>itemModal(cur,null)));
   const sb=document.createElement("label");sb.className="st-search";sb.innerHTML=ico("search")+'<input type="search" placeholder="Search this group" aria-label="Search items in this group" autocomplete="off">';
   const si=sb.querySelector("input");si.value=term;si.dataset.fk="search";si.id="stSearch";
   si.oninput=()=>{term=si.value;renderItems();};
-  top.append(sb);sec2.append(top);
+  sec2.append(top);if(cur.items.length>6)sec2.append(sb);
   const grid=document.createElement("div");grid.className="st-items";grid.id="stItems";sec2.append(grid);r.append(sec2);
   renderItems();
+  if(!edit){const h=document.createElement("p");h.className="st-hint st-edit-hint";h.textContent="To create or change groups, items and sets, turn on Medicine Edit Mode in Settings.";r.append(h);}
   updateFab();
   if(keepFocus){const t=r.querySelector('[data-fk="'+CSS.escape(keepFocus)+'"]');if(t&&document.activeElement!==t)t.focus({preventScroll:true});}
  }
  function emptyState(edit){
   const d=document.createElement("div");d.className="st-empty";
-  d.innerHTML='<div class="st-empty-ico">'+ico("cart")+'</div><h4>No groups yet</h4><p>Make groups like <b>OT Requirement</b> or <b>Dressing</b>, keep ready sets inside them, and add whole sets to a bill in one tap.</p>';
+  d.innerHTML='<div class="st-empty-ico">'+ico("cart")+'</div><h4>No groups yet</h4><p>A <b>group</b> is a list for one job, like <b>OT Requirement</b> or <b>Dressing</b>. Put the items you always need inside it. Later, tap the items (or a saved set) and send them to the bill in one go.</p>';
   const a=document.createElement("div");a.className="st-empty-actions";
-  if(edit)a.append(btn("st-btn primary",ico("sparkle")+"Add starter groups","",openStarters),btn("st-btn ghost",ico("plus")+"Create a group","",()=>groupModal(null)));
-  else{const p=document.createElement("p");p.className="st-hint";p.textContent="Turn on Medicine Edit Mode in Settings, then come back here to create groups.";a.append(p);}
+  if(edit)a.append(btn("st-btn primary",ico("plus")+"Create your first group","",()=>groupModal(null)));
+  else{const p=document.createElement("p");p.className="st-hint";p.textContent="Turn on Medicine Edit Mode in Settings, then come back here to create a group.";a.append(p);}
   d.append(a);return d;
  }
  function renderItems(){
@@ -234,9 +214,7 @@ export function createSets(ctx){
    if(edit){const e=btn("st-edit",ico("edit"),"Edit "+it.name,()=>itemModal(cur,it));e.dataset.fk="e"+it.id;act.append(e);}
    card.append(act);grid.append(card);
   }
-  if(edit)grid.append(btn("st-item st-new","<span>"+ico("plus")+"</span><b>Add item</b><small>From medicines or custom</small>","Add item",()=>itemModal(cur,null)));
-  if(!list.length&&!edit){const none=document.createElement("p");none.className="st-none";none.textContent=cur.items.length?"No items match your search.":"This group has no items yet.";grid.append(none);}
-  else if(!list.length&&cur.items.length){const none=document.createElement("p");none.className="st-none";none.textContent="No items match your search.";grid.prepend(none);}
+  if(!list.length){const none=document.createElement("p");none.className="st-none";none.textContent=cur.items.length?"No items match your search.":(edit?"No items yet. Tap Add item to pick from your medicines or type your own.":"This group has no items yet.");grid.append(none);}
  }
  function focusItem(id,k){const t=root()?.querySelector('[data-fk="'+k+id+'"]')||root()?.querySelector('[data-fk="a'+id+'"]');if(t)t.focus({preventScroll:true});}
 
@@ -424,35 +402,6 @@ export function createSets(ctx){
   if(!nu)acts.unshift(btn("st-btn danger",ico("trash")+"Delete","",async()=>{if(await confirmAction("Delete set","Delete the set \""+s.name+"\"? The items stay in the group.","Delete set")){const gg=clean(g);gg.sets=gg.sets.filter(x=>x.id!==s.id);await persistGroup(normGroup(gg));closeAppModal();render();}}));
   box.append(actionsRow(...acts));
   openAppModal(box,nu?"New set":"Edit set",g.name,"sets");setTimeout(()=>name.focus(),30);
- }
-
- // ---------- starter groups ----------
- function openStarters(){
-  if(!needEdit())return;
-  const box=modalShell();const p=document.createElement("p");p.className="st-note";p.textContent="Pick the groups you want. Items that match your medicine list are linked to it automatically (their prices stay live). The rest become custom items whose price is asked when used. You can change everything afterwards.";box.append(p);
-  const list=document.createElement("div");list.className="st-pick";box.append(list);const rows=[];
-  for(const s of STARTERS){
-   const exists=groups.some(g=>norm(g.name)===norm(s.name));
-   const row=document.createElement("label");row.className="st-pick-row"+(exists?" off":"");const cb=document.createElement("input");cb.type="checkbox";cb.checked=!exists;cb.disabled=exists;
-   const t=document.createElement("span");t.innerHTML="<b>"+esc(s.name)+"</b><small>"+(exists?"Already created":s.items.length+" items · "+s.sets.length+" ready sets")+"</small>";row.append(cb,t);list.append(row);rows.push({s,cb});
-  }
-  const go=btn("st-btn primary grow","Add selected groups","",async()=>{
-   const chosen=rows.filter(r=>r.cb.checked&&!r.cb.disabled).map(r=>r.s);if(!chosen.length){closeAppModal();return;}
-   let linked=0,custom=0;const meds=asArr(ctx.medicines()).filter(m=>m&&m.id&&m.name);
-   for(const s of chosen){
-    const items=[],byName=new Map();
-    for(const [nm,unit,words] of s.items){
-     const m=meds.find(x=>{const n=norm(x.name);return words.every(w=>n.includes(w));});
-     const it=m?{id:uid8(),kind:"medicine",medicineId:m.id,name:m.name,unit:m.unit||unit,qty:1}:{id:uid8(),kind:"custom",name:nm,unit,qty:1};
-     if(m)linked++;else custom++;items.push(it);byName.set(nm,it);
-    }
-    const sets=s.sets.map(([sn,map])=>({id:uid8(),name:sn,items:Object.entries(map).filter(([k])=>byName.has(k)).map(([k,q])=>({itemId:byName.get(k).id,qty:q}))}));
-    await persistGroup(normGroup({id:uid8(),name:s.name,color:s.color,icon:s.icon,order:groups.length,items,sets}));
-   }
-   closeAppModal();render();notify(chosen.length+" group"+(chosen.length>1?"s":"")+" added: "+linked+" linked to medicines, "+custom+" custom","success",5200);
-  });
-  box.append(actionsRow(btn("st-btn ghost","Cancel","",()=>closeAppModal()),go));
-  openAppModal(box,"Starter groups","Ready-made OT, Dressing and Detention groups","sets");
  }
 
  // ---------- backup ----------
