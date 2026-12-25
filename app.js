@@ -5,7 +5,7 @@ import { getStorage, ref, uploadString, getDownloadURL } from "./vendor/firebase
 import { getFunctions, httpsCallable } from "./vendor/firebase-bundle.js?v=3";
 import { openDB } from "./vendor/firebase-bundle.js?v=3";
 import { createStock } from "./stock.js?v=1";
-import { createSets } from "./sets.js?v=2";
+import { createSets } from "./sets.js?v=4";
 
 const firebaseConfig={apiKey:"AIzaSyDu3T1shPJoooMNwhpPijfJsPaNc2JWWhM",authDomain:"friends-hospital-pharmacy.firebaseapp.com",projectId:"friends-hospital-pharmacy",storageBucket:"friends-hospital-pharmacy.firebasestorage.app",messagingSenderId:"277311494482",appId:"1:277311494482:web:84f77fd637d765c08f028b",measurementId:"G-RWBC6T7X1T"};
 const app=initializeApp(firebaseConfig),auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence]}),db=getFirestore(app),storage=getStorage(app),functions=getFunctions(app,"us-central1");try{storage.maxUploadRetryTime=8000;storage.maxOperationRetryTime=8000;}catch(e){}
@@ -38,7 +38,7 @@ const asArray=value=>Array.isArray(value)?value:[];
 const $=id=>document.getElementById(id),money=n=>"Rs. "+Number(n||0).toFixed(2),wholeMoney=n=>"Rs. "+Math.round(Number(n)||0).toLocaleString("en-PK"),medicinePriceText=n=>{const v=Number(n)||0;return "Rs. "+(Number.isInteger(v)?v.toLocaleString("en-PK"):String(v));};
 const show=(id,yes)=>$(id).classList.toggle("hidden",!yes);
 function isPackageBill(){return !!($("pkgOn")&&$("pkgOn").checked);}
-function setPackage(on,name){if(!$("pkgOn"))return;on=!!on;$("pkgOn").checked=on;$("pkgName").value=on?(name||""):"";$("pkgNameWrap").classList.toggle("hidden",!on);$("pkgToggleRow").classList.toggle("on",on);const dt=document.querySelector(".discount-tools");if(dt)dt.classList.toggle("hidden",on);}
+function setPackage(on,name){if(!$("pkgOn"))return;on=!!on;$("pkgOn").checked=on;$("pkgName").value=on?(name||""):"";$("pkgNameWrap").classList.toggle("hidden",!on);$("pkgToggleRow").classList.toggle("on",on);$("pkgToggleRow").classList.toggle("hidden",!on);const dt=document.querySelector(".discount-tools");if(dt)dt.classList.toggle("hidden",on);}
 function setDiscountEditor(open){const toggle=$("discountToggle"),field=$("discountField");if(!toggle||!field)return;toggle.classList.toggle("hidden",open);field.classList.toggle("hidden",!open);toggle.setAttribute("aria-expanded",String(open));}
 // Keep the discount editor open while a discount is entered; outside clicks must not erase it.
 
@@ -868,7 +868,7 @@ $("showLogin").onclick=()=>{show("registerForm",false);show("loginForm",true);$(
 $("registerForm").onsubmit=async e=>{e.preventDefault();const name=$("registerName").value.trim(),email=$("registerEmail").value.trim(),password=$("registerPassword").value,confirm=$("confirmPassword").value;if(password.length<6){$("registerMessage").textContent="Password must be at least 6 characters.";return;}if(password!==confirm){$("registerMessage").textContent="Passwords do not match.";return;}$("registerMessage").textContent="";setAuthLoading("registerSubmit",true,"Creating account…");try{const credential=await createUserWithEmailAndPassword(auth,email,password);if(name)await updateProfile(credential.user,{displayName:name});$("registerMessage").textContent="Account created successfully.";}catch(err){$("registerMessage").textContent=authError(err);}finally{setAuthLoading("registerSubmit",false);}};
 $("forgotPassword").onclick=async()=>{const email=$("email").value.trim();if(!email){$("loginMessage").textContent="Enter your email address first, then select Forgot password.";return;}try{await sendPasswordResetEmail(auth,email);$("loginMessage").textContent="Password reset email sent. Check your inbox.";}catch(err){$("loginMessage").textContent=authError(err);}};
 const stock=createStock({$,notify,openAppModal,closeAppModal,confirmAction,medicines:()=>medicines,editMode:()=>medicineModeEnabled,uid:()=>currentUser?.uid,localDB:()=>localDB,db,collection,doc,setDoc,onSnapshot,runTransaction,increment,query,where,queue:(id,type,data,coll)=>queueChange(id,type,data,coll),flush:()=>flushQueue()});
-function addLinesToBill(lines){
+function addLinesToBill(lines,opts){
  bill=asArray(bill).filter(x=>x&&typeof x==="object");let n=0;
  for(const l of lines){
   if(l.kind==="medicine"){
@@ -880,14 +880,15 @@ function addLinesToBill(lines){
   }
   n++;
  }
- clearMedicineRounding();renderBill();persistActiveDraft().catch(console.warn);
+ clearMedicineRounding();
+ if(opts&&opts.packageName!==undefined){$("discount").value="0";setDiscountEditor(false);setPackage(true,opts.packageName);}
+ renderBill();persistActiveDraft().catch(console.warn);
  document.querySelector('.nav[data-page="billing"]')?.click();
  return n;
 }
 const sets=createSets({$,notify,openAppModal,closeAppModal,confirmAction,medicines:()=>medicines,editMode:()=>medicineModeEnabled,uid:()=>currentUser?.uid,localDB:()=>localDB,db,collection,onSnapshot,queue:(id,type,data,coll)=>queueChange(id,type,data,coll),flush:()=>flushQueue(),addLinesToBill});
 onAuthStateChanged(auth,async user=>{const transition=++authTransition;currentUser=user;if(user){setupRecoveryAdmin(user);await openUserDB(user.uid);if(transition!==authTransition||!localDB||currentUser?.uid!==user.uid)return;const dbRef=localDB;try{await ensureAccountEpoch(user.uid,dbRef);if(transition!==authTransition||localDB!==dbRef)return;const savedEditPassword=await dbRef.get("meta","medicineEditPassword");medicineModeEnabled=false;medicineModeUntil=0;await dbRef.put("meta",false,"medicineModeEnabled").catch(()=>{});const editToggle=$("medicineEditMode");if(editToggle)editToggle.checked=medicineModeEnabled;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();const activeDraft=await dbRef.get("meta","activeBillDraft");if(activeDraft){bill=asArray(activeDraft.items).filter(x=>x&&typeof x==="object").map(x=>({...x}));$("patientName").value=activeDraft.patientName||"";$("tokenNumber").value=activeDraft.tokenNumber||"";$("discount").value=String(activeDraft.discount||0);roundingApplied=Number(activeDraft.roundingApplied)||0;roundingBase=activeDraft.roundingBase??null;setDiscountEditor(Number(activeDraft.discount)>0);setPackage(activeDraft.isPackage===true,activeDraft.packageName);renderBill();}const activeRefund=await dbRef.get("meta","activeRefundDraft");if(activeRefund){refundDraftLoaded=false;await loadRefundDraft();}}catch(err){console.error("Account initialization blocked:",err);if(transition!==authTransition||localDB!==dbRef)return;const networkFailure=!navigator.onLine||["unavailable","deadline-exceeded","auth/network-request-failed"].includes(err?.code);syncBlocked=!networkFailure;show("loginView",false);show("appView",true);$("userLabel").textContent=user.displayName||user.email;$("settingsEmail").textContent=user.email;try{await loadLocal();savedBills=await dbRef.getAll("bills");await loadPendingBills();}catch(localErr){console.warn("Local-only startup failed:",localErr);}notify(networkFailure?"Local records opened offline; cloud version check will retry when internet returns.":"Local records opened, but cloud sync is paused until Firebase rules and account version setup are deployed: "+(err?.message||"check Firebase"),"warning",7000);status();return;}if(transition!==authTransition||localDB!==dbRef)return;if(unsubscribe)unsubscribe();if(navigator.onLine){startCloudSync(user);startBillingHistory();flushQueue().catch(err=>console.warn("Pending sync will retry:",err));}status();}else{setupRecoveryAdmin(null);show("loginView",true);show("appView",false);if(unsubscribe){unsubscribe();unsubscribe=null;}if(historyUnsubscribe){historyUnsubscribe();historyUnsubscribe=null;}stock.stop();sets.stop();if(localDB){localDB.close();localDB=null;}resetAccountMemory();accountEpoch="";syncBlocked=false;}});
 
-$("openSetsBtn")?.addEventListener("click",()=>document.querySelector('.nav[data-page="sets"]')?.click());
 $("deleteMedicinesBtn").onclick=()=>{
  if(!currentUser||!localDB)return;
  if(!medicineModeEnabled){notify("Pehle Settings mein Medicine Edit Mode ON karein, phir medicines delete karein.","warning",5200);return;}
@@ -973,6 +974,7 @@ $("billSearch").addEventListener("keydown",e=>{
  }
 });
 $("pkgOn").onchange=()=>{const on=$("pkgOn").checked;if(on){clearMedicineRounding();$("discount").value="0";setDiscountEditor(false);}setPackage(on,$("pkgName").value);if(on)$("pkgName").focus();renderBill();persistActiveDraft().catch(console.warn);};
+$("pkgRemove").onclick=()=>{$("pkgOn").checked=false;$("pkgOn").onchange();};
 $("pkgName").oninput=()=>persistActiveDraft().catch(console.warn);
 $("discount").oninput=()=>{const field=$("discount"),sub=bill.reduce((sum,item)=>sum+Math.max(0,Number(item.qty)||0)*Math.max(0,Number(item.price)||0),0);if(field.value!==""&&Number(field.value)<0)field.value="0";else if(Number(field.value)>sub)field.value=String(sub);if(Number($("discount").value)>0)setDiscountEditor(true);clearMedicineRounding();renderBill();persistActiveDraft().catch(console.warn);};$("discountToggle").onclick=()=>{setDiscountEditor(true);const field=$("discount");field.focus();field.select();};$("patientName").addEventListener("input",()=>persistActiveDraft().catch(console.warn));$("tokenNumber").addEventListener("input",()=>persistActiveDraft().catch(console.warn));$("patientName").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("tokenNumber").focus();$("tokenNumber").select();}});$("tokenNumber").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const first=$("billItems").querySelector(".qty-controls input");if(first){first.focus();first.select();}else $("billSearch").focus();}});$("holdBill").onclick=holdCurrentBill;
 
