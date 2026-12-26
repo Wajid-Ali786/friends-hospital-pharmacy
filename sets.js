@@ -178,48 +178,59 @@ export function createSets(ctx){
   if(broken.length){const w=document.createElement("div");w.className="st-alert";w.innerHTML=ico("warn")+"<div><b>"+broken.length+(broken.length===1?" item needs":" items need")+" attention</b><small>The medicine was deleted from your list, so it cannot go to the bill.</small></div>";w.append(btn("st-btn primary sm","Fix now","",fixModal));r.append(w);
    if(!warned&&pageOpen()){warned=true;notify(broken.length+(broken.length===1?" item uses":" items use")+" a deleted medicine. Tap Fix now.","warning",5200);}}
   if(!groups.length){r.append(emptyState(edit));updateFab();return;}
-  // group chips
-  const chips=document.createElement("div");chips.className="st-chips";chips.setAttribute("role","tablist");
-  for(const x of sortedGroups()){
-   const c=document.createElement("button");c.type="button";c.className="st-chip"+(x.id===activeId?" on":"");c.setAttribute("role","tab");c.setAttribute("aria-selected",x.id===activeId?"true":"false");c.dataset.fk="g"+x.id;
-   c.style.setProperty("--gc",COLORS[x.color]);c.innerHTML='<span class="st-chip-ico">'+ico(x.icon)+'</span><span class="st-chip-name">'+esc(x.name)+'</span><em>'+x.items.length+'</em>';
-   c.onclick=()=>{activeId=x.id;term="";render();};chips.append(c);
+  // search bar (like Billing)
+  const sbar=document.createElement("label");sbar.className="st-search st-gsearch";
+  sbar.innerHTML=ico("search")+'<input type="search" placeholder="Search items or sets in all groups…" aria-label="Search items or sets" autocomplete="off" enterkeyhint="search"><button type="button" class="st-clear hidden" aria-label="Clear search">×</button>';
+  const si=sbar.querySelector("input"),clr=sbar.querySelector(".st-clear");si.value=term;si.id="stSearch";si.dataset.fk="search";clr.classList.toggle("hidden",!term);
+  const body=document.createElement("div");body.id="stBody";
+  si.oninput=()=>{term=si.value;clr.classList.toggle("hidden",!term);searchIdx=-1;renderBody();};
+  clr.onclick=()=>{term="";si.value="";clr.classList.add("hidden");searchIdx=-1;renderBody();si.focus();};
+  si.onkeydown=searchKeys;
+  r.append(sbar,body);
+  renderBody();
+  function renderBody(){
+   body.replaceChildren();
+   if(term.trim()){renderResults(body);updateFab();return;}
+   // group chips
+   const chips=document.createElement("div");chips.className="st-chips";chips.setAttribute("role","tablist");
+   for(const x of sortedGroups()){
+    const c=document.createElement("button");c.type="button";c.className="st-chip"+(x.id===activeId?" on":"");c.setAttribute("role","tab");c.setAttribute("aria-selected",x.id===activeId?"true":"false");c.dataset.fk="g"+x.id;
+    c.style.setProperty("--gc",COLORS[x.color]);c.innerHTML='<span class="st-chip-ico">'+ico(x.icon)+'</span><span class="st-chip-name">'+esc(x.name)+'</span><em>'+x.items.length+'</em>';
+    c.onclick=()=>{activeId=x.id;term="";render();};chips.append(c);
+   }
+   if(edit){const c=document.createElement("button");c.type="button";c.className="st-chip st-add-chip";c.innerHTML="<span class=\"st-chip-ico\">"+ico("plus")+"</span><span class=\"st-chip-name\">New group</span>";c.onclick=()=>groupModal(null);chips.append(c);}
+   body.append(chips);
+   // group header
+   const cur=active();
+   const gh=document.createElement("div");gh.className="st-gline";
+   gh.innerHTML='<div><b>'+esc(cur.name)+'</b><small>'+cur.items.length+(cur.items.length===1?' item':' items')+' · '+cur.sets.length+(cur.sets.length===1?' set':' sets')+'</small></div>';
+   if(edit)gh.append(btn("st-btn ghost sm",ico("edit")+"Edit group","Rename or delete group",()=>groupModal(cur)));
+   body.append(gh);
+   // ready sets
+   const sec1=document.createElement("section");sec1.className="st-section";
+   sec1.innerHTML='<div class="st-sec-title"><div><h4>Ready sets</h4></div></div>';
+   if(edit)sec1.querySelector(".st-sec-title").append(btn("st-btn ghost sm",ico("plus")+"New set","New set",()=>setModal(cur,null)));
+   const row=document.createElement("div");row.className="st-sets";
+   for(const s of cur.sets){
+    const names=s.items.map(i=>cur.items.find(x=>x.id===i.itemId)).filter(Boolean).map(x=>x.name||resolve(x).name);
+    const card=document.createElement("article");card.className="st-set";
+    card.title=names.join(", ");card.innerHTML='<div class="st-set-top"><b>'+esc(s.name)+'</b><small>'+s.items.length+(s.items.length===1?" item":" items")+'</small></div>';
+    const acts=document.createElement("div");acts.className="st-set-actions";
+    const add=btn("st-btn primary sm",ico("cart")+"Add set","Add set "+s.name+" to cart",()=>applySet(cur,s));add.dataset.fk="s"+s.id;acts.append(add);
+    if(edit)acts.append(btn("st-btn ghost sm icon",ico("edit"),"Edit set "+s.name,()=>setModal(cur,s)));
+    card.append(acts);row.append(card);
+   }
+   if(!cur.sets.length){const none=document.createElement("p");none.className="st-none";none.textContent=edit?"No sets yet. A set is a saved bundle of items, like “Minor OT”.":"No sets in this group.";row.append(none);}
+   sec1.append(row);body.append(sec1);
+   // items
+   const sec2=document.createElement("section");sec2.className="st-section";
+   const top=document.createElement("div");top.className="st-sec-title";top.innerHTML="<div><h4>Items</h4></div>";
+   if(edit)top.append(btn("st-btn ghost sm",ico("plus")+"Add item","Add item",()=>itemModal(cur,null)));
+   sec2.append(top);
+   const grid=document.createElement("div");grid.className="st-items";grid.id="stItems";sec2.append(grid);body.append(sec2);
+   renderItems();
+   updateFab();
   }
-  if(edit){const c=document.createElement("button");c.type="button";c.className="st-chip st-add-chip";c.innerHTML="<span class=\"st-chip-ico\">"+ico("plus")+"</span><span class=\"st-chip-name\">New group</span>";c.onclick=()=>groupModal(null);chips.append(c);}
-  r.append(chips);
-  // group header
-  const cur=active();
-  const gh=document.createElement("div");gh.className="st-gline";
-  gh.innerHTML='<div><b>'+esc(cur.name)+'</b><small>'+cur.items.length+(cur.items.length===1?' item':' items')+' · '+cur.sets.length+(cur.sets.length===1?' set':' sets')+'</small></div>';
-  if(edit)gh.append(btn("st-btn ghost sm",ico("edit")+"Edit group","Rename or delete group",()=>groupModal(cur)));
-  r.append(gh);
-  // ready sets
-  const sec1=document.createElement("section");sec1.className="st-section";
-  sec1.innerHTML='<div class="st-sec-title"><div><h4>Ready sets</h4></div></div>';
-  if(edit)sec1.querySelector(".st-sec-title").append(btn("st-btn ghost sm",ico("plus")+"New set","New set",()=>setModal(cur,null)));
-  const row=document.createElement("div");row.className="st-sets";
-  for(const s of cur.sets){
-   const names=s.items.map(i=>cur.items.find(x=>x.id===i.itemId)).filter(Boolean).map(x=>x.name||resolve(x).name);
-   const card=document.createElement("article");card.className="st-set";
-   card.title=names.join(", ");card.innerHTML='<div class="st-set-top"><b>'+esc(s.name)+'</b><small>'+s.items.length+(s.items.length===1?" item":" items")+'</small></div>';
-   const acts=document.createElement("div");acts.className="st-set-actions";
-   const add=btn("st-btn primary sm",ico("cart")+"Add set","Add set "+s.name+" to cart",()=>applySet(cur,s));add.dataset.fk="s"+s.id;acts.append(add);
-   if(edit)acts.append(btn("st-btn ghost sm icon",ico("edit"),"Edit set "+s.name,()=>setModal(cur,s)));
-   card.append(acts);row.append(card);
-  }
-  if(!cur.sets.length){const none=document.createElement("p");none.className="st-none";none.textContent=edit?"No sets yet. A set is a saved bundle of items, like “Minor OT”.":"No sets in this group.";row.append(none);}
-  sec1.append(row);r.append(sec1);
-  // items
-  const sec2=document.createElement("section");sec2.className="st-section";
-  const top=document.createElement("div");top.className="st-sec-title";top.innerHTML="<div><h4>Items</h4></div>";
-  if(edit)top.append(btn("st-btn ghost sm",ico("plus")+"Add item","Add item",()=>itemModal(cur,null)));
-  const sb=document.createElement("label");sb.className="st-search";sb.innerHTML=ico("search")+'<input type="search" placeholder="Search this group" aria-label="Search items in this group" autocomplete="off">';
-  const si=sb.querySelector("input");si.value=term;si.dataset.fk="search";si.id="stSearch";
-  si.oninput=()=>{term=si.value;renderItems();};
-  sec2.append(top);if(cur.items.length>6)sec2.append(sb);
-  const grid=document.createElement("div");grid.className="st-items";grid.id="stItems";sec2.append(grid);r.append(sec2);
-  renderItems();
-  updateFab();
   if(keepFocus){const t=r.querySelector('[data-fk="'+CSS.escape(keepFocus)+'"]');if(t&&document.activeElement!==t)t.focus({preventScroll:true});}
  }
  function emptyState(edit){
@@ -230,34 +241,71 @@ export function createSets(ctx){
   else{const p=document.createElement("p");p.className="st-hint";p.textContent="Turn on Medicine Edit Mode in Settings, then come back here to create a group.";a.append(p);}
   d.append(a);return d;
  }
+ const mark=(text,q)=>{const t=String(text||"");const k=String(q||"").trim();if(!k)return esc(t);const lo=t.toLowerCase(),kl=k.toLowerCase();let out="",pos=0,at;while((at=lo.indexOf(kl,pos))>=0&&kl){out+=esc(t.slice(pos,at))+"<mark>"+esc(t.slice(at,at+kl.length))+"</mark>";pos=at+kl.length;}return out+esc(t.slice(pos));};
+ function itemRow(cur,it,opt){
+  opt=opt||{};const edit=!!ctx.editMode();const rs=resolve(it,inCart(it.id));const line=inCart(it.id);
+  const card=document.createElement("article");card.className="st-item"+(rs.ok?"":" bad")+(line?" in":"");card.setAttribute("role","option");
+  const icon=document.createElement("div");icon.className="st-item-ico "+(it.kind==="medicine"?"med":"cus");
+  if(rs.image){const im=document.createElement("img");im.src=rs.image;im.alt="";im.loading="lazy";icon.append(im);}else icon.innerHTML=ico(it.kind==="medicine"?"pill":"box");
+  const info=document.createElement("div");info.className="st-item-info";
+  const meta=!rs.ok?'<span class="st-bad">'+ico("warn")+esc(rs.why)+"</span>":(rs.custom&&rs.needsPrice?'<span class="st-ask">Price asked when used</span>':"<span>"+esc(rs.unit)+" · "+money(rs.price)+"</span>")+(rs.custom&&rs.ok?'<span class="st-tag">Custom</span>':"")+(opt.showGroup?'<span class="st-ingroup">in '+esc(cur.name)+"</span>":"");
+  info.innerHTML="<b>"+mark(rs.name,opt.q)+"</b><small>"+meta+"</small>";
+  card.append(icon,info);
+  const act=document.createElement("div");act.className="st-item-act";
+  if(rs.ok){
+   if(line){
+    const step=document.createElement("div");step.className="st-step";
+    const mi=btn("st-sb",ico("minus"),"Decrease "+rs.name,()=>{setQty(it.id,line.qty-1);render();focusItem(it.id,"m");});mi.dataset.fk="m"+it.id;
+    const q=document.createElement("span");q.className="st-q";q.textContent=line.qty;
+    const pl=btn("st-sb",ico("plus"),"Increase "+rs.name,()=>{setQty(it.id,line.qty+1);render();focusItem(it.id,"p");});pl.dataset.fk="p"+it.id;pl.dataset.main="1";
+    step.append(mi,q,pl);act.append(step);
+   }else{const a=btn("st-add",ico("plus"),"Add "+rs.name+" to cart",()=>{addToCart(cur,it,it.qty);render();focusItem(it.id,"p");});a.dataset.fk="a"+it.id;a.dataset.main="1";act.append(a);}
+  }
+  if(edit&&!opt.showGroup){const e=btn("st-edit",ico("edit"),"Edit "+it.name,()=>itemModal(cur,it));e.dataset.fk="e"+it.id;act.append(e);}
+  card.append(act);return card;
+ }
  function renderItems(){
   const grid=$("stItems");const cur=active();if(!grid||!cur)return;grid.replaceChildren();
-  const edit=!!ctx.editMode();const q=norm(term);
-  const list=cur.items.filter(i=>!q||norm(i.name+" "+(resolve(i).name||"")).includes(q));
-  for(const it of list){
-   const rs=resolve(it,inCart(it.id));const line=inCart(it.id);
-   const card=document.createElement("article");card.className="st-item"+(rs.ok?"":" bad")+(line?" in":"");
-   const icon=document.createElement("div");icon.className="st-item-ico "+(it.kind==="medicine"?"med":"cus");
-   if(rs.image){const im=document.createElement("img");im.src=rs.image;im.alt="";im.loading="lazy";icon.append(im);}else icon.innerHTML=ico(it.kind==="medicine"?"pill":"box");
-   const info=document.createElement("div");info.className="st-item-info";
-   const meta=!rs.ok?'<span class="st-bad">'+ico("warn")+esc(rs.why)+"</span>":(rs.custom&&rs.needsPrice?'<span class="st-ask">Price asked when used</span>':"<span>"+esc(rs.unit)+" · "+money(rs.price)+"</span>")+(rs.custom&&rs.ok?'<span class="st-tag">Custom</span>':"");
-   info.innerHTML="<b>"+esc(rs.name)+"</b><small>"+meta+"</small>";
-   card.append(icon,info);
-   const act=document.createElement("div");act.className="st-item-act";
-   if(rs.ok){
-    if(line){
-     const step=document.createElement("div");step.className="st-step";
-     const mi=btn("st-sb",ico("minus"),"Decrease "+rs.name,()=>{setQty(it.id,line.qty-1);render();focusItem(it.id,"m");});mi.dataset.fk="m"+it.id;
-     const q=document.createElement("span");q.className="st-q";q.textContent=line.qty;
-     const pl=btn("st-sb",ico("plus"),"Increase "+rs.name,()=>{setQty(it.id,line.qty+1);render();focusItem(it.id,"p");});pl.dataset.fk="p"+it.id;
-     step.append(mi,q,pl);act.append(step);
-    }else{const a=btn("st-add",ico("plus"),"Add "+rs.name+" to cart",()=>{addToCart(cur,it,it.qty);render();focusItem(it.id,"p");});a.dataset.fk="a"+it.id;act.append(a);}
-   }
-   if(edit){const e=btn("st-edit",ico("edit"),"Edit "+it.name,()=>itemModal(cur,it));e.dataset.fk="e"+it.id;act.append(e);}
-   card.append(act);grid.append(card);
-  }
-  if(!list.length){const none=document.createElement("p");none.className="st-none";none.textContent=cur.items.length?"No items match your search.":(edit?"No items yet. Tap Add item to pick from your medicines or type your own.":"This group has no items yet.");grid.append(none);}
+  const edit=!!ctx.editMode();
+  for(const it of cur.items)grid.append(itemRow(cur,it));
+  if(!cur.items.length){const none=document.createElement("p");none.className="st-none";none.textContent=edit?"No items yet. Tap Add item to pick from your medicines or type your own.":"This group has no items yet.";grid.append(none);}
  }
+ // ---------- search (works like Billing search) ----------
+ let searchIdx=-1;
+ function searchOptions(){return [...(root()?.querySelectorAll("#stBody .st-res")||[])];}
+ function paintActive(){const o=searchOptions();o.forEach((x,i)=>{x.classList.toggle("keyboard-active",i===searchIdx);x.setAttribute("aria-selected",String(i===searchIdx));});if(o[searchIdx])o[searchIdx].scrollIntoView({block:"nearest"});}
+ function searchKeys(e){
+  const o=searchOptions();
+  if(e.key==="Escape"){if(term){e.preventDefault();term="";searchIdx=-1;render();setTimeout(()=>$("stSearch")?.focus(),0);}return;}
+  if(!["ArrowDown","ArrowUp","Enter"].includes(e.key)||!o.length)return;
+  e.preventDefault();
+  if(e.key==="Enter"){const row=o[searchIdx<0?0:searchIdx];const b=row?.querySelector("[data-main]");if(b){b.click();term="";searchIdx=-1;render();setTimeout(()=>{const f=$("stSearch");if(f){f.focus();f.select();}},40);}return;}
+  const step=e.key==="ArrowDown"?1:-1;searchIdx=searchIdx<0?(step>0?0:o.length-1):(searchIdx+step+o.length)%o.length;paintActive();
+ }
+ function renderResults(body){
+  const q=norm(term),raw=term.trim();const list=document.createElement("div");list.className="st-results";list.setAttribute("role","listbox");
+  const sets=[],items=[];
+  for(const g of sortedGroups()){
+   for(const s of g.sets)if(norm(s.name).includes(q))sets.push({g,s});
+   for(const it of g.items){const rs=resolve(it);const m=it.kind==="medicine"?med(it.medicineId):null;const hay=norm((it.name||"")+" "+(rs.name||"")+" "+asArr(m&&m.tags).join(" "));if(hay.includes(q))items.push({g,it});}
+  }
+  if(sets.length){const h=document.createElement("h4");h.className="st-res-h";h.textContent="Ready sets";list.append(h);
+   for(const {g,s} of sets){const row=document.createElement("article");row.className="st-set st-res";row.setAttribute("role","option");
+    const n=s.items.length;row.innerHTML='<div class="st-set-top"><b>'+mark(s.name,raw)+"</b><small>"+n+(n===1?" item":" items")+" · in "+esc(g.name)+"</small></div>";
+    const a=document.createElement("div");a.className="st-set-actions";const b=btn("st-btn primary sm",ico("cart")+"Add set","Add set "+s.name+" to cart",()=>applySet(g,s));b.dataset.main="1";a.append(b);row.append(a);list.append(row);}}
+  if(items.length){const h=document.createElement("h4");h.className="st-res-h";h.textContent="Items";list.append(h);
+   for(const {g,it} of items){const row=itemRow(g,it,{showGroup:true,q:raw});row.classList.add("st-res");list.append(row);}}
+  if(!sets.length&&!items.length){const e=document.createElement("div");e.className="st-none st-nores";e.textContent="Nothing found for “"+raw+"”.";list.append(e);}
+  body.append(list);paintActive();
+ }
+ // type anywhere on the Sets page to search (like Billing)
+ document.addEventListener("keydown",e=>{
+  if(!pageOpen())return;const modal=$("appModal");if(modal&&!modal.classList.contains("hidden"))return;
+  if(e.key.length!==1||e.ctrlKey||e.metaKey||e.altKey)return;
+  const t=e.target;if(t?.isContentEditable||t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t instanceof HTMLSelectElement)return;
+  if(t instanceof HTMLButtonElement&&e.key===" ")return;
+  const f=$("stSearch");if(!f)return;e.preventDefault();f.focus();f.setRangeText(e.key,f.selectionStart??f.value.length,f.selectionEnd??f.value.length,"end");f.dispatchEvent(new Event("input",{bubbles:true}));
+ });
  function focusItem(id,k){const t=root()?.querySelector('[data-fk="'+k+id+'"]')||root()?.querySelector('[data-fk="a'+id+'"]');if(t)t.focus({preventScroll:true});}
 
  // ---------- floating cart button ----------
@@ -411,17 +459,24 @@ export function createSets(ctx){
   const have=new Set(g.items.filter(i=>i.kind==="medicine").map(i=>i.medicineId));
   const paint=()=>{
    listEl.replaceChildren();const q=norm(search.value);
-   const all=asArr(ctx.medicines()).filter(m=>m&&m.id&&m.name&&(!q||norm(m.name).includes(q))).sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{sensitivity:"base",numeric:true})).slice(0,80);
+   const all=asArr(ctx.medicines()).filter(m=>m&&m.id&&m.name&&(!q||norm(m.name+" "+asArr(m.tags).join(" ")).includes(q))).sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{sensitivity:"base",numeric:true})).slice(0,80);
    for(const m of all){
     const row=document.createElement("label");row.className="st-pick-row"+(have.has(m.id)?" off":"");
     const cb=document.createElement("input");cb.type="checkbox";cb.checked=picked.has(m.id)||have.has(m.id);cb.disabled=have.has(m.id);
     cb.onchange=()=>{if(cb.checked)picked.set(m.id,m);else picked.delete(m.id);count.textContent=picked.size?picked.size+" selected":"";};
-    const t=document.createElement("span");t.innerHTML="<b>"+esc(m.name)+"</b><small>"+(have.has(m.id)?"Already in this group":esc(m.unit||"")+" · "+money(m.price??m.tabletPrice))+"</small>";
+    const t=document.createElement("span");t.innerHTML="<b>"+mark(m.name,search.value)+"</b><small>"+(have.has(m.id)?"Already in this group":esc(m.unit||"")+" · "+money(m.price??m.tabletPrice))+"</small>";
     row.append(cb,t);listEl.append(row);
    }
    if(!all.length){const n=document.createElement("p");n.className="st-none";n.textContent="No medicines found.";listEl.append(n);}
   };
-  search.oninput=paint;paint();
+  let pIdx=-1;
+  const rowsOf=()=>[...listEl.querySelectorAll(".st-pick-row:not(.off)")];
+  const pAct=()=>{const r=rowsOf();r.forEach((x,i)=>x.classList.toggle("keyboard-active",i===pIdx));if(r[pIdx])r[pIdx].scrollIntoView({block:"nearest"});};
+  search.oninput=()=>{pIdx=-1;paint();};
+  search.onkeydown=e=>{const r=rowsOf();if(!["ArrowDown","ArrowUp","Enter"].includes(e.key)||!r.length)return;e.preventDefault();
+   if(e.key==="Enter"){const row=r[pIdx<0?0:pIdx];const c=row.querySelector("input");c.checked=!c.checked;c.onchange();if(c.checked){search.value="";pIdx=-1;paint();search.focus();}return;}
+   const st=e.key==="ArrowDown"?1:-1;pIdx=pIdx<0?(st>0?0:r.length-1):(pIdx+st+r.length)%r.length;pAct();};
+  paint();
   const add1=btn("st-btn primary grow","Add selected","",async()=>{if(!picked.size){count.textContent="Tick at least one medicine.";return;}const gg=clean(g);for(const m of picked.values())gg.items.push({id:uid8(),kind:"medicine",medicineId:m.id,name:m.name,unit:m.unit||"",qty:1});const added=[];for(const x of gg.items.slice(gg.items.length-picked.size))added.push(x);await persistGroup(normGroup(gg));closeAppModal();render();if(opts&&opts.onAdded){const fresh=groups.find(x=>x.id===g.id)||g;opts.onAdded(fresh,added);return;}notify(picked.size+" item"+(picked.size>1?"s":"")+" added to "+g.name,"success",2600);});
   p1.append(actionsRow(btn("st-btn ghost","Cancel","",()=>closeAppModal()),add1));
   // tab 2
@@ -430,7 +485,7 @@ export function createSets(ctx){
   if(others.size){const rw=document.createElement("div");rw.className="st-reuse";rw.innerHTML="<span>Already used in other groups. Tap to reuse:</span>";const cw=document.createElement("div");cw.className="st-reuse-chips";
    for(const x of others.values()){const c=document.createElement("button");c.type="button";c.className="st-reuse-chip";c.textContent=x.name;c.onclick=()=>{cname.value=x.name;if(x.unit&&[...cunit.options].some(o=>o.value===x.unit))cunit.value=x.unit;cprice.value=x.price>0?x.price:"";cq.value=x.qty||1;cerr.textContent="";};cw.append(c);}
    rw.append(cw);p2.append(rw);}
-  p2.append(field("Item name",cname));const two=document.createElement("div");two.className="st-two";two.append(field("Unit",cunit),field("Price (Rs.)",cprice,"Leave empty to ask each time"));p2.append(two);p2.append(field("Default quantity",cq));
+  p2.append(field("Item name",cname));const two=document.createElement("div");two.className="st-two";two.append(field("Unit",cunit),field("Price",cprice),field("Qty",cq));p2.append(two);const hp=document.createElement("p");hp.className="st-note";hp.textContent="Leave price empty to type it each time you use the item.";p2.append(hp);
   const cerr=document.createElement("p");cerr.className="st-err";p2.append(cerr);
   const add2=btn("st-btn primary grow","Add custom item","",async()=>{const n=cname.value.trim();if(!n){cerr.textContent="Give the item a name.";cname.focus();return;}const gg=clean(g);if(gg.items.some(x=>x.kind==="custom"&&norm(x.name)===norm(n))){cerr.textContent="This group already has an item with that name.";return;}const o={id:uid8(),kind:"custom",name:n,unit:cunit.value,qty:Math.max(1,Math.floor(Number(cq.value))||1)};const pv=Number(cprice.value);if(pv>0)o.price=pv;gg.items.push(o);await persistGroup(normGroup(gg));closeAppModal();render();if(opts&&opts.onAdded){const fresh=groups.find(x=>x.id===g.id)||g;opts.onAdded(fresh,[o]);return;}notify("Item added to "+g.name,"success",2400);});
   p2.append(actionsRow(btn("st-btn ghost","Cancel","",()=>closeAppModal()),add2));

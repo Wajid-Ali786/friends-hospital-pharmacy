@@ -288,3 +288,24 @@
 .st-pick-row b{font-size:14px}.st-pick-row small{font-size:12px}
 .st-form{gap:10px}
 .st-fix{padding:9px 10px}
+/* v148 search like billing */
+.st-gsearch{margin:0 0 12px;width:100%}
+.st-gsearch input{flex:1;min-width:0}
+.st-clear{border:0;background:#e6efe9;color:#4b6358;width:24px;height:24px;border-radius:50%;font-size:16px;line-height:1;cursor:pointer;flex:none}
+.st-res-h{margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#6b7c73}
+.st-res.keyboard-active,.st-pick-row.keyboard-active{background:#e8f3ed!important;outline:2px solid #236b5b;outline-offset:-2px;border-radius:10px!important}
+.st-item mark,.st-set mark,.st-pick-row mark{background:#fff0a8;color:inherit;border-radius:3px;padding:0 1px}
+.st-ingroup{color:#7a8b80}.st-ingroup::before{content:"· "}
+.st-nores{text-align:center;padding:18px 0}
+.st-gsearch input[type=search]::-webkit-search-cancel-button,.st-gsearch input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+.st-set{flex-direction:row!important;flex-wrap:nowrap!important;text-align:left!important;justify-content:space-between}
+.st-set-top{flex-direction:row!important;flex-wrap:wrap}
+.st-set-top small{white-space:nowrap}
+.st-gline small{white-space:nowrap}
+.st-gline{flex-wrap:nowrap}
+.st-gline>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.st-gline b{margin:0}
+.st-two{display:grid!important;grid-template-columns:1.2fr 1fr .7fr;gap:8px}
+.st-two label{margin:0}.st-form label,.st-two label{font-size:13px}
+.st-two input,.st-two select{min-height:42px;padding:0 10px;width:100%}
+.st-form input,.st-form select{min-height:44px}
