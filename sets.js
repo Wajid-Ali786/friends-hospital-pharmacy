@@ -313,9 +313,6 @@ export function createSets(ctx){
     if(rs.ok&&rs.custom&&rs.needsPrice){
      const pi=document.createElement("input");pi.type="number";pi.min="0";pi.step="any";pi.placeholder="Price";pi.className="st-price"+(l._warn?" warn":"");pi.setAttribute("aria-label","Price for "+rs.name);
      pi.onchange=()=>{const v=Number(pi.value);if(v>0){l.price=v;saveCart();}paint();};row.append(pi);
-    }else if(rs.ok&&rs.custom){
-     const pi=document.createElement("input");pi.type="number";pi.min="0";pi.step="any";pi.value=rs.price;pi.className="st-price";pi.setAttribute("aria-label","Price for "+rs.name);
-     pi.onchange=()=>{const v=Number(pi.value);if(v>0){l.price=v;saveCart();}paint();};row.append(pi);
     }
     const step=document.createElement("div");step.className="st-step";
     step.append(btn("st-sb",ico("minus"),"Decrease",()=>{setQty(l.itemId,l.qty-1);paint();render();}));
@@ -333,18 +330,18 @@ export function createSets(ctx){
    if(missingPrice||bad){const w=document.createElement("p");w.className="st-warnline";w.innerHTML=ico("warn")+esc(bad?"Remove items marked red to continue.":missingPrice+" custom item"+(missingPrice>1?"s need":" needs")+" a price.");foot.append(w);}
    const pk=document.createElement("div");pk.className="st-pkg"+(pkg.on?" on":"");
    const pl=document.createElement("label");pl.className="st-switch";const pc=document.createElement("input");pc.type="checkbox";pc.checked=pkg.on;
-   pl.innerHTML='<span class="st-sw-track"><i></i></span><span class="st-sw-text"><b>Package patient</b><small>Bill becomes free. Stock still goes out.</small></span>';pl.prepend(pc);
+   pl.innerHTML='<span class="st-sw-track"><i></i></span><span class="st-sw-text"><b>Package patient</b><small>Free bill, stock still goes out</small></span>';pl.prepend(pc);
    const pn=document.createElement("input");pn.type="text";pn.maxLength=60;pn.placeholder="Package name, e.g. Operation Package";pn.value=pkg.name;pn.className="st-pkg-name"+(pkg.on?"":" hidden");pn.setAttribute("aria-label","Package name");
    pc.onchange=()=>{pkg.on=pc.checked;pk.classList.toggle("on",pkg.on);pn.classList.toggle("hidden",!pkg.on);if(pkg.on)pn.focus();};pn.oninput=()=>{pkg.name=pn.value;};
    pk.append(pl,pn);foot.append(pk);
    const acts=document.createElement("div");acts.className="st-cart-actions";
-   acts.append(btn("st-btn ghost","Clear cart","",async()=>{if(await confirmAction("Clear cart","Remove everything from the cart?","Clear cart")){cart=[];saveCart();paint();render();closeAppModal();}}));
+   acts.append(btn("st-btn ghost","Clear","",async()=>{if(await confirmAction("Clear cart","Remove everything from the cart?","Clear cart")){cart=[];saveCart();paint();render();closeAppModal();}}));
    const oneGroup=new Set(lines.map(x=>x.f.g.id)).size===1;
    if(ctx.editMode()&&oneGroup)acts.append(btn("st-btn ghost",ico("check")+"Save as set","",()=>{const g=lines[0].f.g;setModal(g,null,lines.map(x=>({itemId:x.l.itemId,qty:x.l.qty})));}));
    const go=btn("st-btn primary grow",ico("check")+"Add to bill","",()=>sendToBill(lines,pkg.on?{packageName:pkg.name.trim()||"Package"}:undefined));
    go.disabled=!!(missingPrice||bad);acts.append(go);foot.append(acts);box.append(foot);
   };
-  paint();openAppModal(box,"Cart","Review and add to the bill","sets");
+  paint();openAppModal(box,"Cart","","sets");
  }
  function sendToBill(lines,opts){
   const out=[];

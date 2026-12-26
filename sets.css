@@ -257,3 +257,34 @@
 .st-none{margin:6px 2px;color:#7a8b80;font-size:13.5px}
 .st-section>.st-search{margin:0 0 6px}
 @media(max-width:760px){.sets-panel{padding:12px}.st-gline b{font-size:16px}}
+/* v147 compact cart */
+.st-cart{gap:8px;min-width:min(520px,86vw)}
+.st-cart-list{gap:0;padding:0;max-height:min(50vh,420px)}
+.st-cl{flex-wrap:nowrap;gap:8px;padding:8px 2px;border:0;border-bottom:1px solid #edf3ef;border-radius:0;background:transparent;display:flex;flex-wrap:wrap}
+.st-cl.bad{background:#fdf5f5}
+.st-cl-name{flex:1 1 0;min-width:0}
+.st-cl-name b{font-size:14px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-cl-name small{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-cl .st-step{flex:none;gap:2px;padding:2px;border-radius:999px;border:1px solid #dbe8e0;background:#f6faf7}
+.st-cl .st-sb{width:28px;height:28px;border-radius:50%;background:#fff;border:0;box-shadow:0 0 0 1px #d5e4db}
+.st-cl .st-sb .st-i{width:13px;height:13px}
+.st-cl .st-qin{width:34px!important;height:28px!important;min-height:0!important;padding:0!important;border:0!important;background:transparent!important;text-align:center;font-size:14px;font-weight:700;-moz-appearance:textfield;appearance:textfield}
+.st-cl .st-qin::-webkit-outer-spin-button,.st-cl .st-qin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.st-cl .st-x{width:30px;height:30px;flex:none;background:transparent;color:#a66}
+.st-cl .st-pack,.st-cl .st-price{order:5;flex:1 1 100%;max-width:none;width:100%!important;height:32px}
+.st-cart-foot{gap:8px;padding-top:8px}
+.st-total{font-size:13px}.st-total b{font-size:19px}
+.st-pkg{padding:8px 10px;gap:6px;margin:0}
+.st-pkg .st-switch{gap:10px;justify-content:space-between;flex-direction:row-reverse!important}
+.st-sw-text{flex:1;min-width:0}.st-sw-text b{font-size:13.5px}.st-sw-text small{font-size:11.5px}
+.st-pkg-name{height:36px;font-size:14px}
+.st-cart-actions{flex-wrap:nowrap;gap:8px}
+.st-cart-actions .st-btn{height:42px;padding:0 14px;font-size:14.5px;white-space:nowrap}
+.st-cart-actions .st-btn.ghost{flex:none}
+.st-cart-actions .grow{flex:1}
+@media(max-width:760px){#appModalDialog:has(.st-cart){padding:16px 14px}}
+/* v147 compact pickers */
+.st-pick-row{padding:7px 10px!important;border-radius:10px!important;gap:10px}
+.st-pick-row b{font-size:14px}.st-pick-row small{font-size:12px}
+.st-form{gap:10px}
+.st-fix{padding:9px 10px}
