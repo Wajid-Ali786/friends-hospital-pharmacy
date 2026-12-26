@@ -172,12 +172,11 @@ export function createSets(ctx){
   const edit=lastEdit;
   // header
   const head=document.createElement("div");head.className="st-head";
-  head.innerHTML='<div><h3>Sets</h3><p>Ready lists for a job, like OT or Dressing. Tap what you need, then send it to the bill.</p></div>';
+  head.innerHTML="<h3>Sets</h3>";
   r.append(head);
   const broken=brokenItems();
   if(broken.length){const w=document.createElement("div");w.className="st-alert";w.innerHTML=ico("warn")+"<div><b>"+broken.length+(broken.length===1?" item needs":" items need")+" attention</b><small>The medicine was deleted from your list, so it cannot go to the bill.</small></div>";w.append(btn("st-btn primary sm","Fix now","",fixModal));r.append(w);
    if(!warned&&pageOpen()){warned=true;notify(broken.length+(broken.length===1?" item uses":" items use")+" a deleted medicine. Tap Fix now.","warning",5200);}}
-  if(groups.length){const how=document.createElement("ol");how.className="st-how";how.innerHTML='<li><b>1</b><span>Choose a group</span></li><li><b>2</b><span>Tap items or a set</span></li><li><b>3</b><span>Open Cart, then Add to bill</span></li>';r.append(how);}
   if(!groups.length){r.append(emptyState(edit));updateFab();return;}
   // group chips
   const chips=document.createElement("div");chips.className="st-chips";chips.setAttribute("role","tablist");
@@ -190,29 +189,29 @@ export function createSets(ctx){
   r.append(chips);
   // group header
   const cur=active();
-  const gh=document.createElement("div");gh.className="st-group-head";gh.style.setProperty("--gc",COLORS[cur.color]);
-  gh.innerHTML='<span class="st-group-ico">'+ico(cur.icon)+'</span><div><b>'+esc(cur.name)+'</b><small>'+cur.items.length+(cur.items.length===1?' item':' items')+' · '+cur.sets.length+(cur.sets.length===1?' ready set':' ready sets')+'</small></div>';
-  if(edit){const act=document.createElement("div");act.className="st-group-actions";act.append(btn("st-btn ghost sm",ico("edit")+"Rename / delete group","",()=>groupModal(cur)));gh.append(act);}
+  const gh=document.createElement("div");gh.className="st-gline";
+  gh.innerHTML='<div><b>'+esc(cur.name)+'</b><small>'+cur.items.length+(cur.items.length===1?' item':' items')+' · '+cur.sets.length+(cur.sets.length===1?' set':' sets')+'</small></div>';
+  if(edit)gh.append(btn("st-btn ghost sm",ico("edit")+"Edit group","Rename or delete group",()=>groupModal(cur)));
   r.append(gh);
   // ready sets
   const sec1=document.createElement("section");sec1.className="st-section";
-  sec1.innerHTML='<div class="st-sec-title"><div><h4>Ready sets</h4><span>One tap adds everything in the set</span></div></div>';
+  sec1.innerHTML='<div class="st-sec-title"><div><h4>Ready sets</h4></div></div>';
   if(edit)sec1.querySelector(".st-sec-title").append(btn("st-btn ghost sm",ico("plus")+"New set","New set",()=>setModal(cur,null)));
   const row=document.createElement("div");row.className="st-sets";
   for(const s of cur.sets){
    const names=s.items.map(i=>cur.items.find(x=>x.id===i.itemId)).filter(Boolean).map(x=>x.name||resolve(x).name);
    const card=document.createElement("article");card.className="st-set";
-   card.innerHTML='<div class="st-set-top"><b>'+esc(s.name)+'</b><small>'+s.items.length+' items</small></div><p>'+esc(names.slice(0,4).join(", "))+(names.length>4?" +"+(names.length-4)+" more":"")+'</p>';
+   card.title=names.join(", ");card.innerHTML='<div class="st-set-top"><b>'+esc(s.name)+'</b><small>'+s.items.length+(s.items.length===1?" item":" items")+'</small></div>';
    const acts=document.createElement("div");acts.className="st-set-actions";
    const add=btn("st-btn primary sm",ico("cart")+"Add set","Add set "+s.name+" to cart",()=>applySet(cur,s));add.dataset.fk="s"+s.id;acts.append(add);
    if(edit)acts.append(btn("st-btn ghost sm icon",ico("edit"),"Edit set "+s.name,()=>setModal(cur,s)));
    card.append(acts);row.append(card);
   }
-  if(!cur.sets.length){const none=document.createElement("p");none.className="st-none";none.textContent=edit?"No sets yet. A set is a saved list of items (for example “Minor OT”). Tap New set to make one.":"No ready sets here. Tap items below instead.";row.append(none);}
+  if(!cur.sets.length){const none=document.createElement("p");none.className="st-none";none.textContent=edit?"No sets yet. A set is a saved bundle of items, like “Minor OT”.":"No sets in this group.";row.append(none);}
   sec1.append(row);r.append(sec1);
   // items
   const sec2=document.createElement("section");sec2.className="st-section";
-  const top=document.createElement("div");top.className="st-sec-title";top.innerHTML="<div><h4>Items</h4><span>Tap + to put an item in the cart</span></div>";
+  const top=document.createElement("div");top.className="st-sec-title";top.innerHTML="<div><h4>Items</h4></div>";
   if(edit)top.append(btn("st-btn ghost sm",ico("plus")+"Add item","Add item",()=>itemModal(cur,null)));
   const sb=document.createElement("label");sb.className="st-search";sb.innerHTML=ico("search")+'<input type="search" placeholder="Search this group" aria-label="Search items in this group" autocomplete="off">';
   const si=sb.querySelector("input");si.value=term;si.dataset.fk="search";si.id="stSearch";
@@ -220,7 +219,6 @@ export function createSets(ctx){
   sec2.append(top);if(cur.items.length>6)sec2.append(sb);
   const grid=document.createElement("div");grid.className="st-items";grid.id="stItems";sec2.append(grid);r.append(sec2);
   renderItems();
-  if(!edit){const h=document.createElement("p");h.className="st-hint st-edit-hint";h.textContent="To create or change groups, items and sets, turn on Medicine Edit Mode in Settings.";r.append(h);}
   updateFab();
   if(keepFocus){const t=r.querySelector('[data-fk="'+CSS.escape(keepFocus)+'"]');if(t&&document.activeElement!==t)t.focus({preventScroll:true});}
  }
@@ -242,7 +240,7 @@ export function createSets(ctx){
    const icon=document.createElement("div");icon.className="st-item-ico "+(it.kind==="medicine"?"med":"cus");
    if(rs.image){const im=document.createElement("img");im.src=rs.image;im.alt="";im.loading="lazy";icon.append(im);}else icon.innerHTML=ico(it.kind==="medicine"?"pill":"box");
    const info=document.createElement("div");info.className="st-item-info";
-   const meta=!rs.ok?'<span class="st-bad">'+ico("warn")+esc(rs.why)+"</span>":(rs.custom&&rs.needsPrice?'<span class="st-tag">Custom</span><span class="st-ask">Price when used</span>':'<span class="st-tag '+(rs.custom?"":"med")+'">'+(rs.custom?"Custom":"Medicine")+"</span><span>"+esc(rs.unit)+" · "+money(rs.price)+"</span>");
+   const meta=!rs.ok?'<span class="st-bad">'+ico("warn")+esc(rs.why)+"</span>":(rs.custom&&rs.needsPrice?'<span class="st-ask">Price asked when used</span>':"<span>"+esc(rs.unit)+" · "+money(rs.price)+"</span>")+(rs.custom&&rs.ok?'<span class="st-tag">Custom</span>':"");
    info.innerHTML="<b>"+esc(rs.name)+"</b><small>"+meta+"</small>";
    card.append(icon,info);
    const act=document.createElement("div");act.className="st-item-act";

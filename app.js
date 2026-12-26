@@ -5,7 +5,7 @@ import { getStorage, ref, uploadString, getDownloadURL } from "./vendor/firebase
 import { getFunctions, httpsCallable } from "./vendor/firebase-bundle.js?v=3";
 import { openDB } from "./vendor/firebase-bundle.js?v=3";
 import { createStock } from "./stock.js?v=1";
-import { createSets } from "./sets.js?v=4";
+import { createSets } from "./sets.js?v=5";
 
 const firebaseConfig={apiKey:"AIzaSyDu3T1shPJoooMNwhpPijfJsPaNc2JWWhM",authDomain:"friends-hospital-pharmacy.firebaseapp.com",projectId:"friends-hospital-pharmacy",storageBucket:"friends-hospital-pharmacy.firebasestorage.app",messagingSenderId:"277311494482",appId:"1:277311494482:web:84f77fd637d765c08f028b",measurementId:"G-RWBC6T7X1T"};
 const app=initializeApp(firebaseConfig),auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence]}),db=getFirestore(app),storage=getStorage(app),functions=getFunctions(app,"us-central1");try{storage.maxUploadRetryTime=8000;storage.maxOperationRetryTime=8000;}catch(e){}
