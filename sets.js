@@ -20,6 +20,7 @@ const ICONS={
  edit:'<path d="M12 20h9"/><path d="M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4z"/>',
  trash:'<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
  check:'<path d="m5 12 5 5 9-10"/>',
+ chev:'<path d="m9 6 6 6-6 6"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/>',
  warn:'<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>',
  sparkle:'<path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z"/>'
@@ -112,11 +113,36 @@ export function createSets(ctx){
   saveCart();
  }
  function setQty(id,q){const l=inCart(id);if(!l)return;if(q<=0)cart=cart.filter(x=>x.itemId!==id);else l.qty=Math.min(9999,q);saveCart();}
- function applySet(g,s){
-  let n=0;
-  for(const row of s.items){const it=g.items.find(i=>i.id===row.itemId);if(!it)continue;if(it.kind==="medicine"&&!med(it.medicineId))continue;addToCart(g,it,row.qty);n++;}
-  if(!n){notify("This set has no usable items. Edit the set first.","warning",3600);return;}
-  notify(s.name+" added to cart ("+n+" items)","success",2600);render();
+ function usableRows(g,s){return s.items.map(row=>({row,it:g.items.find(i=>i.id===row.itemId)})).filter(x=>x.it&&!(x.it.kind==="medicine"&&!med(x.it.medicineId)));}
+ function setInCart(g,s){const u=usableRows(g,s);return u.length>0&&u.every(x=>{const l=inCart(x.it.id);return l&&l.qty>=x.row.qty;});}
+ async function applySet(g,s,fromView){
+  const u=usableRows(g,s);
+  if(!u.length){notify("This set has no usable items. Edit the set first.","warning",3600);return;}
+  if(setInCart(g,s)&&!await confirmAction("Already in cart","“"+s.name+"” is already in your cart. Add it one more time? Quantities will double.","Add again"))return;
+  for(const x of u)addToCart(g,x.it,x.row.qty);
+  if(fromView)closeAppModal();
+  notify(s.name+" added to cart ("+u.length+(u.length===1?" item":" items")+")","success",2600);render();
+ }
+ function setView(g,s){
+  const box=modalShell();const u=s.items.map(row=>({row,it:g.items.find(i=>i.id===row.itemId)})).filter(x=>x.it);
+  const list=document.createElement("div");list.className="st-setlist";
+  for(const {row,it} of u){const rs=resolve(it);const r=document.createElement("div");r.className="st-setlist-row"+(rs.ok?"":" bad");r.innerHTML="<span>"+esc(rs.name)+(rs.ok?"":" <em>(medicine deleted)</em>")+"</span><b>× "+row.qty+"</b>";list.append(r);}
+  if(!u.length){const n=document.createElement("p");n.className="st-none";n.textContent="This set is empty.";list.append(n);}
+  box.append(list);
+  const acts=document.createElement("div");acts.className="st-cart-actions";
+  if(ctx.editMode())acts.append(btn("st-btn ghost",ico("edit")+"Edit / delete","",()=>setModal(g,s)));
+  acts.append(btn("st-btn primary grow",ico("cart")+"Add set to cart","",()=>applySet(g,s,true)));
+  box.append(acts);openAppModal(box,s.name,g.name+" · "+u.length+(u.length===1?" item":" items"),"sets");
+ }
+ function setRow(cur,s,opt){
+  opt=opt||{};const card=document.createElement("article");card.className="st-set"+(opt.q!==undefined?" st-res":"");if(opt.q!==undefined)card.setAttribute("role","option");
+  const n=s.items.length;const top=document.createElement("button");top.type="button";top.className="st-set-top";top.setAttribute("aria-label","Open set "+s.name);
+  top.innerHTML="<b>"+(opt.q?mark(s.name,opt.q):esc(s.name))+"</b><small>"+n+(n===1?" item":" items")+(opt.showGroup?" · in "+esc(cur.name):"")+"</small>"+ico("chev");
+  top.onclick=()=>setView(cur,s);card.append(top);
+  const acts=document.createElement("div");acts.className="st-set-actions";
+  const done=setInCart(cur,s);
+  const add=btn("st-btn "+(done?"soft":"primary")+" sm",ico(done?"check":"cart")+(done?"Added":"Add set"),"Add set "+s.name+" to cart",()=>applySet(cur,s));add.dataset.fk="s"+s.id;add.dataset.main="1";acts.append(add);
+  card.append(acts);return card;
  }
 
  // ---------- broken items (medicine deleted) ----------
@@ -196,30 +222,18 @@ export function createSets(ctx){
    for(const x of sortedGroups()){
     const c=document.createElement("button");c.type="button";c.className="st-chip"+(x.id===activeId?" on":"");c.setAttribute("role","tab");c.setAttribute("aria-selected",x.id===activeId?"true":"false");c.dataset.fk="g"+x.id;
     c.style.setProperty("--gc",COLORS[x.color]);c.innerHTML='<span class="st-chip-ico">'+ico(x.icon)+'</span><span class="st-chip-name">'+esc(x.name)+'</span><em>'+x.items.length+'</em>';
-    c.onclick=()=>{activeId=x.id;term="";render();};chips.append(c);
+    c.onclick=()=>{activeId=x.id;term="";render();};
+    if(edit&&x.id===activeId){const w=document.createElement("span");w.className="st-chip-wrap";c.classList.add("haspen");const pen=btn("st-chip-pen",ico("edit"),"Edit or delete group "+x.name,()=>groupModal(x));w.append(c,pen);chips.append(w);}else chips.append(c);
    }
    if(edit){const c=document.createElement("button");c.type="button";c.className="st-chip st-add-chip";c.innerHTML="<span class=\"st-chip-ico\">"+ico("plus")+"</span><span class=\"st-chip-name\">New group</span>";c.onclick=()=>groupModal(null);chips.append(c);}
    body.append(chips);
-   // group header
    const cur=active();
-   const gh=document.createElement("div");gh.className="st-gline";
-   gh.innerHTML='<div><b>'+esc(cur.name)+'</b><small>'+cur.items.length+(cur.items.length===1?' item':' items')+' · '+cur.sets.length+(cur.sets.length===1?' set':' sets')+'</small></div>';
-   if(edit)gh.append(btn("st-btn ghost sm",ico("edit")+"Edit group","Rename or delete group",()=>groupModal(cur)));
-   body.append(gh);
    // ready sets
    const sec1=document.createElement("section");sec1.className="st-section";
    sec1.innerHTML='<div class="st-sec-title"><div><h4>Ready sets</h4></div></div>';
    if(edit)sec1.querySelector(".st-sec-title").append(btn("st-btn ghost sm",ico("plus")+"New set","New set",()=>setModal(cur,null)));
    const row=document.createElement("div");row.className="st-sets";
-   for(const s of cur.sets){
-    const names=s.items.map(i=>cur.items.find(x=>x.id===i.itemId)).filter(Boolean).map(x=>x.name||resolve(x).name);
-    const card=document.createElement("article");card.className="st-set";
-    card.title=names.join(", ");card.innerHTML='<div class="st-set-top"><b>'+esc(s.name)+'</b><small>'+s.items.length+(s.items.length===1?" item":" items")+'</small></div>';
-    const acts=document.createElement("div");acts.className="st-set-actions";
-    const add=btn("st-btn primary sm",ico("cart")+"Add set","Add set "+s.name+" to cart",()=>applySet(cur,s));add.dataset.fk="s"+s.id;acts.append(add);
-    if(edit)acts.append(btn("st-btn ghost sm icon",ico("edit"),"Edit set "+s.name,()=>setModal(cur,s)));
-    card.append(acts);row.append(card);
-   }
+   for(const s of cur.sets)row.append(setRow(cur,s));
    if(!cur.sets.length){const none=document.createElement("p");none.className="st-none";none.textContent=edit?"No sets yet. A set is a saved bundle of items, like “Minor OT”.":"No sets in this group.";row.append(none);}
    sec1.append(row);body.append(sec1);
    // items
@@ -290,9 +304,7 @@ export function createSets(ctx){
    for(const it of g.items){const rs=resolve(it);const m=it.kind==="medicine"?med(it.medicineId):null;const hay=norm((it.name||"")+" "+(rs.name||"")+" "+asArr(m&&m.tags).join(" "));if(hay.includes(q))items.push({g,it});}
   }
   if(sets.length){const h=document.createElement("h4");h.className="st-res-h";h.textContent="Ready sets";list.append(h);
-   for(const {g,s} of sets){const row=document.createElement("article");row.className="st-set st-res";row.setAttribute("role","option");
-    const n=s.items.length;row.innerHTML='<div class="st-set-top"><b>'+mark(s.name,raw)+"</b><small>"+n+(n===1?" item":" items")+" · in "+esc(g.name)+"</small></div>";
-    const a=document.createElement("div");a.className="st-set-actions";const b=btn("st-btn primary sm",ico("cart")+"Add set","Add set "+s.name+" to cart",()=>applySet(g,s));b.dataset.main="1";a.append(b);row.append(a);list.append(row);}}
+   for(const {g,s} of sets)list.append(setRow(g,s,{showGroup:true,q:raw}));}
   if(items.length){const h=document.createElement("h4");h.className="st-res-h";h.textContent="Items";list.append(h);
    for(const {g,it} of items){const row=itemRow(g,it,{showGroup:true,q:raw});row.classList.add("st-res");list.append(row);}}
   if(!sets.length&&!items.length){const e=document.createElement("div");e.className="st-none st-nores";e.textContent="Nothing found for “"+raw+"”.";list.append(e);}
